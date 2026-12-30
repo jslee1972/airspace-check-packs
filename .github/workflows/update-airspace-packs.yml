@@ -41,6 +41,13 @@ jobs:
           mkdir -p dist/release_packs
           gh release download latest -p "timestamp.json" -D dist/release_packs --clobber || true
 
+      - name: Sync & monitor upstream GitHub airspace repos
+        working-directory: pipeline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uv run python -m airspace_etl.github_upstream_sync --out dist/release_packs/upstream_sync_report.json
+
       - name: Run automated multi-country ETL & sign packs
         working-directory: pipeline
         env:
