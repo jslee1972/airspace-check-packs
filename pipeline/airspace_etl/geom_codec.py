@@ -8,6 +8,7 @@ from typing import Iterable, List, Tuple
 
 from pyproj import Geod
 from shapely.geometry import MultiPolygon, Point, Polygon, shape
+from shapely.geometry.polygon import orient
 from shapely.validation import make_valid
 
 GEOD = Geod(ellps="WGS84")
@@ -54,6 +55,29 @@ def geodesic_circle(lon: float, lat: float, radius_m: float, steps: int = 64) ->
     return MultiPolygon([poly]) if isinstance(poly, Polygon) else poly
 
 
+MAX_LON_SPAN_DEG = 180.0
+WEB_MERCATOR_MAX_LAT = 85.0
+
+
+def orient_multipolygon(mp: MultiPolygon) -> MultiPolygon:
+    """RFC 7946 winding: CCW exterior rings, CW holes."""
+    return MultiPolygon([orient(p, sign=1.0) for p in mp.geoms])
+
+
+def assert_not_world_spanning(mp: MultiPolygon, label: str = "geometry") -> None:
+    """Reject polygons that wrap the antimeridian (lon span > 180) or cover the whole globe.
+
+    Such rings (e.g. an "outside country" world rectangle with a country-shaped hole) render as a
+    world-complement fill in tippecanoe/MapLibre and as a global hit in point queries.
+    """
+    for p in mp.geoms:
+        minx, miny, maxx, maxy = p.bounds
+        if maxx - minx > MAX_LON_SPAN_DEG:
+            raise ValueError(f"{label}: ring spans {maxx - minx:.1f} deg longitude (antimeridian wrap / world cover)")
+        if maxy - miny >= 90.0 and maxx - minx >= 90.0:
+            raise ValueError(f"{label}: polygon bbox covers a hemisphere-scale area")
+
+
 def normalize_polygon_geometry(geojson_geom: dict, max_seg_m: float = 1000.0) -> MultiPolygon:
     """Validate, repair (<=1% area delta), and geodesically densify a GeoJSON Polygon/MultiPolygon."""
     raw = shape(geojson_geom)
@@ -90,7 +114,9 @@ def normalize_polygon_geometry(geojson_geom: dict, max_seg_m: float = 1000.0) ->
         holes = [densify_ring_geodesic(r.coords, max_seg_m=max_seg_m) for r in p.interiors]
         densified.append(Polygon(ext, holes))
 
-    return MultiPolygon(densified)
+    result = orient_multipolygon(MultiPolygon(densified))
+    assert_not_world_spanning(result, "normalize_polygon_geometry")
+    return result
 
 
 def encode_multipolygon_blob(mp: MultiPolygon) -> bytes:

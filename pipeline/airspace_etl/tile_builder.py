@@ -10,14 +10,27 @@ from typing import Any, Dict, List
 
 from shapely.geometry import mapping
 
+from .geom_codec import WEB_MERCATOR_MAX_LAT, assert_not_world_spanning, orient_multipolygon
 from .ed269_adapter import build_tw_guardrail_fixture_zones, load_yaml, parse_ed269_source
 
 
 def export_zones_to_geojson_seq(zones: List[Dict[str, Any]], out_geojsonl: Path) -> int:
+    """Write one GeoJSON feature per volume with RFC 7946 winding; skip unrenderable/world-spanning geometry."""
     count = 0
+    skipped: List[str] = []
     with open(out_geojsonl, "w", encoding="utf-8") as f:
         for z in zones:
             for v in z["volumes"]:
+                mp = v["multipolygon"]
+                minx, miny, maxx, maxy = mp.bounds
+                if miny >= WEB_MERCATOR_MAX_LAT or maxy <= -WEB_MERCATOR_MAX_LAT:
+                    continue  # polar cap: outside the Web Mercator world, nothing to draw
+                try:
+                    assert_not_world_spanning(mp, z["zone_id"])
+                except ValueError as exc:
+                    skipped.append(str(exc))
+                    continue
+                mp = orient_multipolygon(mp)
                 feat = {
                     "type": "Feature",
                     "properties": {
@@ -30,10 +43,12 @@ def export_zones_to_geojson_seq(zones: List[Dict[str, Any]], out_geojsonl: Path)
                         "confidence": z["confidence"],
                         "name": z["name_original"],
                     },
-                    "geometry": mapping(v["multipolygon"]),
+                    "geometry": mapping(mp),
                 }
                 f.write(json.dumps(feat, ensure_ascii=False) + "\n")
                 count += 1
+    for msg in skipped:
+        print(f"[TILES] skipped world-spanning feature: {msg}")
     return count
 
 
