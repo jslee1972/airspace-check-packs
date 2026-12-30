@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import tempfile
 import urllib.request
+from urllib.parse import urljoin, urlparse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -26,6 +27,17 @@ from nacl.signing import SigningKey
 
 from .ed269_adapter import load_yaml, parse_ed269_source
 from .ed318_adapter import parse_ed318_source
+from .extra_adapters import (
+    DK_LAYERS,
+    dk_layer_path,
+    dk_layer_query_url,
+    parse_ca_parks,
+    parse_denmark,
+    parse_japan_did,
+    parse_ourairports,
+    parse_sg_nparks,
+    parse_uk_nats,
+)
 from .global_adapters import parse_us_nps_parks
 from .multi_adapters import parse_sweden_wfs, parse_us_arcgis
 from .pack_builder import write_sqlite_pack
@@ -64,6 +76,54 @@ def _download_file(url: str, dest: Path, timeout: int = 45) -> bool:
         if tmp.exists():
             tmp.unlink()
         return False
+
+
+def _download_validated(url: str, dest: Path, validate: Callable[[Path], bool], timeout: int = 90) -> bool:
+    """Download to a side file and replace `dest` only if `validate` accepts it (keeps the cached copy otherwise)."""
+    side = dest.with_name(dest.name + ".new")
+    if not _download_file(url, side, timeout=timeout):
+        return False
+    try:
+        ok = validate(side)
+    except Exception:
+        ok = False
+    if not ok:
+        print(f"[WARN] {url} -> payload failed validation, keeping cached {dest.name}")
+        side.unlink(missing_ok=True)
+        return False
+    side.replace(dest)
+    return True
+
+
+def _is_geojson_with_features(path: Path) -> bool:
+    doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    return isinstance(doc, dict) and len(doc.get("features") or []) > 0
+
+
+def _is_geojson_with_features_or_list(path: Path) -> bool:
+    doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    feats = doc if isinstance(doc, list) else doc.get("features") if isinstance(doc, dict) else None
+    return isinstance(feats, list) and len(feats) > 0
+
+
+def _is_airports_csv(path: Path) -> bool:
+    head = path.read_text(encoding="utf-8-sig")[:400]
+    return head.startswith('"id","ident","type"') and "latitude_deg" in head
+
+
+def _discover_ireland_url() -> Optional[str]:
+    page = "https://www.iaa.ie/general-aviation/drones/uas-geographic-zones"
+    try:
+        req = urllib.request.Request(page, headers={"User-Agent": UA})
+        html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="replace")
+        m = re.search(r'href="([^"]+\.geojson[^"]*)"', html)
+        if not m:
+            return None
+        url = urljoin(page, m.group(1).replace("&amp;", "&"))
+        return url if urlparse(url).hostname == "www.iaa.ie" else None
+    except Exception as exc:
+        print(f"[WARN] Ireland discovery failed: {exc}")
+        return None
 
 
 def _discover_norway_url() -> Optional[str]:
@@ -139,6 +199,17 @@ def run_update(
         no_url = _discover_norway_url()
         if no_url and "no_caa_ed269" in by_id:
             _download_file(no_url, repo_root / by_id["no_caa_ed269"]["raw_path"])
+
+        # Sequence 7 feeds (cached copy kept if a fetch or its validation fails)
+        _download_validated(by_id["global_ourairports"]["url"], repo_root / by_id["global_ourairports"]["raw_path"],
+                            _is_airports_csv)
+        for key in DK_LAYERS:
+            _download_validated(dk_layer_query_url(key), dk_layer_path(repo_root, key), _is_geojson_with_features)
+        lv = by_id["lv_lgs_ed269"]
+        _download_validated(lv["url"], repo_root / lv["raw_path"], _is_geojson_with_features_or_list)
+        ie_url = _discover_ireland_url()
+        if ie_url:
+            _download_validated(ie_url, repo_root / by_id["ie_iaa_geojson"]["raw_path"], _is_geojson_with_features)
 
     built_packs: List[Dict[str, Any]] = []
     all_zones: List[Dict[str, Any]] = []
@@ -359,6 +430,105 @@ def run_update(
             ("US", "airport_vicinity", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
         ],
     )
+
+    # ---- Sequence 7: global airports + Asia-Pacific / UK / CA / DK / LV / IE ----
+    def safe(label: str, build: Callable[[], List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+        try:
+            return build()
+        except Exception as exc:
+            print(f"[WARN] {label} skipped: {exc}")
+            return []
+
+    # Global airports: rule-derived circles, never complete for anything (no false Grade A).
+    if raw_exists("global_ourairports"):
+        emit_pack(
+            "global_airports_v1", "global_airports_v1.sqlite", "GLOBAL",
+            safe("OurAirports", lambda: parse_ourairports(by_id["global_ourairports"], repo_root)),
+            completeness_rows=[
+                ("GLOBAL", "airport_vicinity", 1, "partial", "incomplete", 0, "global_ourairports", now_utc, 7 * 86400),
+                ("GLOBAL", "prohibited_airspace", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
+                ("GLOBAL", "military_fortress", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
+                ("GLOBAL", "national_park", 1, "missing", "none", 0, None, now_utc, 30 * 86400),
+            ],
+        )
+
+    # Japan (MLIT DID): only DID is covered, other categories stay missing => never Grade A.
+    if raw_exists("jp_mlit_did"):
+        emit_pack(
+            "jp_v1", "jp_pack_v1.sqlite", "JP",
+            safe("JP DID", lambda: parse_japan_did(by_id["jp_mlit_did"], repo_root)),
+            completeness_rows=[
+                ("JP", "local_government", 1, "present", "complete", 0, "jp_mlit_did", now_utc, 365 * 86400),
+                ("JP", "airport_vicinity", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
+                ("JP", "prohibited_airspace", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
+            ],
+        )
+
+    # United Kingdom (NATS ENR 5.1 UAS restrictions)
+    if raw_exists("gb_nats_uas"):
+        emit_pack(
+            "gb_v1", "gb_pack_v1.sqlite", "GB",
+            safe("GB NATS", lambda: parse_uk_nats(by_id["gb_nats_uas"], repo_root)),
+            completeness_rows=[
+                ("GB", "prohibited_airspace", 1, "present", "complete", 0, "gb_nats_uas", now_utc, 30 * 86400),
+                ("GB", "airport_vicinity", 1, "present", "complete", 0, "gb_nats_uas", now_utc, 30 * 86400),
+            ],
+        )
+
+    # Singapore (NParks only)
+    if raw_exists("sg_nparks"):
+        emit_pack(
+            "sg_v1", "sg_pack_v1.sqlite", "SG",
+            safe("SG NParks", lambda: parse_sg_nparks(by_id["sg_nparks"], repo_root)),
+            completeness_rows=[
+                ("SG", "national_park", 1, "present", "complete", 0, "sg_nparks", now_utc, 30 * 86400),
+                ("SG", "airport_vicinity", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
+                ("SG", "prohibited_airspace", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
+            ],
+        )
+
+    # Canada (Parks Canada only)
+    if raw_exists("ca_parks_canada"):
+        emit_pack(
+            "ca_v1", "ca_pack_v1.sqlite", "CA",
+            safe("CA Parks", lambda: parse_ca_parks(by_id["ca_parks_canada"], repo_root)),
+            completeness_rows=[
+                ("CA", "national_park", 1, "present", "complete", 0, "ca_parks_canada", now_utc, 30 * 86400),
+                ("CA", "airport_vicinity", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
+                ("CA", "prohibited_airspace", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
+            ],
+        )
+
+    # Denmark (Trafikstyrelsen ArcGIS layers)
+    emit_pack(
+        "dk_v1", "dk_pack_v1.sqlite", "DK",
+        safe("DK", lambda: parse_denmark(by_id["dk_trafikstyrelsen_arcgis"], repo_root)),
+        completeness_rows=[
+            ("DK", "prohibited_airspace", 1, "present", "complete", 0, "dk_trafikstyrelsen_arcgis", now_utc, 14 * 86400),
+            ("DK", "airport_vicinity", 1, "present", "complete", 0, "dk_trafikstyrelsen_arcgis", now_utc, 14 * 86400),
+            ("DK", "national_park", 1, "present", "complete", 0, "dk_trafikstyrelsen_arcgis", now_utc, 30 * 86400),
+        ],
+    )
+
+    # Latvia (LGS ED-269) and Ireland (IAA GeoJSON)
+    if raw_exists("lv_lgs_ed269"):
+        emit_pack(
+            "lv_v1", "lv_pack_v1.sqlite", "LV",
+            safe("LV", lambda: parse_ed269_source(by_id["lv_lgs_ed269"], mapping_cfg, repo_root)),
+            completeness_rows=[
+                ("LV", "prohibited_airspace", 1, "present", "complete", 0, "lv_lgs_ed269", now_utc, 7 * 86400),
+                ("LV", "airport_vicinity", 1, "present", "complete", 0, "lv_lgs_ed269", now_utc, 7 * 86400),
+            ],
+        )
+    if raw_exists("ie_iaa_geojson"):
+        emit_pack(
+            "ie_v1", "ie_pack_v1.sqlite", "IE",
+            safe("IE", lambda: parse_ed318_source(by_id["ie_iaa_geojson"], mapping_cfg, repo_root)),
+            completeness_rows=[
+                ("IE", "prohibited_airspace", 1, "present", "complete", 0, "ie_iaa_geojson", now_utc, 7 * 86400),
+                ("IE", "airport_vicinity", 1, "present", "complete", 0, "ie_iaa_geojson", now_utc, 7 * 86400),
+            ],
+        )
 
     # SkyCheck-only European countries (no direct official API wired up)
     for cc in SKYCHECK_ONLY:

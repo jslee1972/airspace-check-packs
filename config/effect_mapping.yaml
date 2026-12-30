@@ -253,3 +253,34 @@ rules:
       effect_rank: 20
       conditions: "Informational zone only; never downgrades other hits."
     approved_by: "pm_draft"
+
+  # Ireland (IAA GeoJSON, ED-318 style properties.type)
+  - id: ie_prohibited
+    source_id: ie_iaa_geojson
+    match: { restriction: "PROHIBITED" }
+    output: { effect: prohibited, effect_rank: 100 }
+    approved_by: "pm_draft"
+
+  - id: ie_req_auth
+    source_id: ie_iaa_geojson
+    match: { restriction: "REQ_AUTHORISATION" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Prior authorization required from the zone authority."
+    approved_by: "pm_draft"
+
+  - id: ie_conditional
+    source_id: ie_iaa_geojson
+    match: { restriction: "CONDITIONAL" }
+    output: { effect: conditional, effect_rank: 60 }
+    approved_by: "pm_draft"
+
+  - id: ie_no_restriction
+    source_id: ie_iaa_geojson
+    match: { restriction: "NO_RESTRICTION" }
+    output:
+      effect: advisory
+      effect_rank: 20
+      conditions: "Informational zone only; never downgrades other hits."
+    approved_by: "pm_draft"

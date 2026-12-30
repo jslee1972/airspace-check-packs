@@ -345,3 +345,125 @@ sources:
     derivatives_allowed: pending_review
     attribution: "Source: Dopravny urad (Slovakia), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
     status: candidate
+
+  # ---- Sequence 7 additions ------------------------------------------------
+
+  - id: global_ourairports
+    jurisdiction: GLOBAL
+    categories: [airport_vicinity]
+    publisher: "OurAirports (David Megginson)"
+    raw_path: "data/raw/global/ourairports_airports.csv"
+    url: "https://davidmegginson.github.io/ourairports-data/airports.csv"
+    format: csv
+    geometry_source: rule_derived
+    tz: "UTC"
+    license: "Public Domain"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: OurAirports (Public Domain)"
+    status: approved
+    notes: "5 km rule-derived circles (24 vertices) for large/medium airports. Never complete for any national jurisdiction."
+
+  - id: jp_mlit_did
+    jurisdiction: JP
+    categories: [local_government]
+    publisher: "MLIT 国土数値情報 A16 人口集中地区 (2020)"
+    raw_path: "data/raw/jp-did/A16-20_GML.zip"
+    format: zip_geojson
+    geometry_source: official
+    tz: "Asia/Tokyo"
+    license: "国土数値情報利用規約"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "出典: 国土交通省 国土数値情報（人口集中地区データ）を加工して作成"
+    status: approved
+
+  - id: gb_nats_uas
+    jurisdiction: GB
+    categories: [airport_vicinity, prohibited_airspace, restricted_airspace]
+    publisher: "NATS (UK AIP ENR 5.1 UAS Flight Restriction Zones)"
+    raw_path: "data/raw/uk/EG_UAS_FR_DS_AREA1_FULL_20261224_KML.zip"
+    format: zip_kmz
+    geometry_source: official
+    tz: "Europe/London"
+    license: "NATS AIS terms (transformed into a value-added product)"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: NATS (UK AIP ENR 5.1); not for operational use"
+    status: candidate
+
+  - id: sg_nparks
+    jurisdiction: SG
+    categories: [national_park]
+    publisher: "National Parks Board (NParks) via data.gov.sg"
+    raw_path: "data/raw/sg/sg_nparks.geojson"
+    format: geojson
+    geometry_source: official
+    tz: "Asia/Singapore"
+    license: "Singapore Open Data Licence 1.0"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: NParks, contains information licensed under the Singapore Open Data Licence v1.0 (https://data.gov.sg/open-data-licence)"
+    status: approved
+
+  - id: ca_parks_canada
+    jurisdiction: CA
+    categories: [national_park]
+    publisher: "Parks Canada"
+    raw_path: "data/raw/ca-parks/ca_parks.geojson"
+    format: geojson
+    geometry_source: official
+    tz: "America/Toronto"
+    license: "Open Government Licence – Canada 2.0"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Contains information licensed under the Open Government Licence – Canada (Parks Canada)"
+    status: approved
+
+  - id: dk_trafikstyrelsen_arcgis
+    jurisdiction: DK
+    categories: [airport_vicinity, prohibited_airspace, restricted_airspace, national_park]
+    publisher: "Trafikstyrelsen (Danish Transport Authority)"
+    raw_path: "data/raw/dk"
+    url: "https://services-eu1.arcgis.com/Zvx25KS6sGRl9LIx/arcgis/rest/services/DroneZoner_2025_ny_bekndg/FeatureServer"
+    format: arcgis_geojson
+    geometry_source: official
+    tz: "Europe/Copenhagen"
+    license: "Data kan frit anvendes med kildeangivelse"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: Trafikstyrelsen"
+    status: approved
+
+  - id: lv_lgs_ed269
+    jurisdiction: LV
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "SJSC Latvijas gaisa satiksme (LGS)"
+    raw_path: "data/raw/lv/lv_uas_zones.json"
+    url: "https://drz.lv/api/v1/export-history/UASZoneVersion"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Riga"
+    default_application_url: "https://e.caa.gov.lv/uas-operations"
+    license: "unknown (public official ED-269 download; licence not stated)"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: SJSC Latvijas gaisa satiksme"
+    status: candidate
+
+  - id: ie_iaa_geojson
+    jurisdiction: IE
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Irish Aviation Authority (IAA) / AirNav Ireland"
+    raw_path: "data/raw/ie/ireland_uas_zones.geojson"
+    url: "https://www.iaa.ie/general-aviation/drones/uas-geographic-zones"
+    format: ed318_json
+    geometry_source: official
+    tz: "Europe/Dublin"
+    default_application_url: "https://www.iaa.ie/general-aviation/drones/uas-geographic-zones"
+    license: "unknown (IAA page states information only)"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Irish Aviation Authority"
+    status: candidate
