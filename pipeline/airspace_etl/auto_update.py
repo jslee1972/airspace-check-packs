@@ -278,6 +278,52 @@ def run_update(
             ],
         )
 
+    # Netherlands (LVNL / IenW ED-269)
+    if (repo_root / by_id["nl_ienw_ed269"]["raw_path"]).exists():
+        nl_zones = parse_ed269_source(by_id["nl_ienw_ed269"], mapping_cfg, repo_root)
+        emit_pack(
+            "nl_v1",
+            "nl_pack_v1.sqlite",
+            "NL",
+            nl_zones,
+            completeness_rows=[
+                ("NL", "prohibited_airspace", 1, "present", "complete", 0, "nl_ienw_ed269", now_utc, 7 * 86400),
+                ("NL", "airport_vicinity", 1, "present", "complete", 0, "nl_ienw_ed269", now_utc, 7 * 86400),
+            ],
+        )
+
+    # Cyprus (DCA ED-269)
+    if (repo_root / by_id["cy_dca_ed269"]["raw_path"]).exists():
+        cy_zones = parse_ed269_source(by_id["cy_dca_ed269"], mapping_cfg, repo_root)
+        emit_pack(
+            "cy_v1",
+            "cy_pack_v1.sqlite",
+            "CY",
+            cy_zones,
+            completeness_rows=[
+                ("CY", "prohibited_airspace", 1, "present", "complete", 0, "cy_dca_ed269", now_utc, 7 * 86400),
+                ("CY", "airport_vicinity", 1, "present", "complete", 0, "cy_dca_ed269", now_utc, 7 * 86400),
+            ],
+        )
+
+    # Germany (BMDV / DFS dipul — CC BY-ND 4.0 enabled per product owner)
+    de_dir = repo_root / "data/raw/de"
+    if de_dir.exists():
+        from .global_adapters import parse_germany_dipul
+        de_zones = parse_germany_dipul(repo_root)
+        emit_pack(
+            "de_v1",
+            "de_pack_v1.sqlite",
+            "DE",
+            de_zones,
+            completeness_rows=[
+                ("DE", "prohibited_airspace", 1, "present", "complete", 0, "de_dipul_wfs", now_utc, 7 * 86400),
+                ("DE", "airport_vicinity", 1, "present", "complete", 0, "de_dipul_wfs", now_utc, 7 * 86400),
+                ("DE", "military_fortress", 1, "present", "complete", 0, "de_dipul_wfs", now_utc, 14 * 86400),
+                ("DE", "national_park", 1, "present", "complete", 0, "de_dipul_wfs", now_utc, 30 * 86400),
+            ],
+        )
+
     # United States (FAA ADDS Prohibited + NPS National Parks — both Public Domain!)
     us_zones: List[Dict[str, Any]] = []
     if (repo_root / "data/raw/us-prohibited/Prohibited_Areas.geojson").exists():

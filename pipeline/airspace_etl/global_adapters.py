@@ -113,3 +113,99 @@ def parse_us_nps_parks(
         })
 
     return zones
+
+
+def parse_germany_dipul(repo_root: Path) -> List[Dict[str, Any]]:
+    """Parse BMDV / DFS dipul official GeoJSON layers (CC BY-ND 4.0)."""
+    de_dir = repo_root / "data/raw/de"
+    layer_rules = {
+        "flugbeschraenkungsgebiete.geojson": ("prohibited_airspace", "prohibited", 100),
+        "flughaefen.geojson": ("airport_vicinity", "prohibited", 100),
+        "flugplaetze.geojson": ("airport_vicinity", "authorization", 80),
+        "kontrollzonen.geojson": ("airport_vicinity", "authorization", 80),
+        "militaerische_anlagen.geojson": ("military_fortress", "prohibited", 100),
+        "nationalparks.geojson": ("national_park", "prohibited", 100),
+        "temporaere_betriebseinschraenkungen.geojson": ("temporary_restriction", "prohibited", 100),
+    }
+    now_utc = int(datetime.now(timezone.utc).timestamp())
+    eff_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    zones: List[Dict[str, Any]] = []
+    seen_ids: Dict[str, int] = {}
+
+    for fname, (category, effect, rank) in layer_rules.items():
+        fpath = de_dir / fname
+        if not fpath.exists():
+            continue
+        doc = json.loads(fpath.read_text(encoding="utf-8"))
+        for idx, ft in enumerate(doc.get("features") or []):
+            geom = ft.get("geometry")
+            if not geom or geom.get("type") not in ("Polygon", "MultiPolygon"):
+                continue
+            try:
+                mp = normalize_polygon_geometry(geom, max_seg_m=1500.0)
+            except Exception:
+                continue
+            props = ft.get("properties") or {}
+            name = str(
+                props.get("name")
+                or props.get("bezeichnung")
+                or props.get("type_code")
+                or f"{fname.replace('.geojson', '')}_{idx}"
+            ).strip()
+            base_id = f"{fname.replace('.geojson', '')}:{props.get('external_reference') or props.get('id') or idx}"
+            cnt = seen_ids.get(base_id, 0) + 1
+            seen_ids[base_id] = cnt
+            zone_id = f"de_dipul_wfs:{base_id}" if cnt == 1 else f"de_dipul_wfs:{base_id}#{cnt}"
+
+            contact = {
+                "url": "https://maptool-dipul.dfs.de/",
+                "application_url": "https://www.dipul.de/",
+                "application_url_is_fallback": True,
+            }
+            content_hash = hashlib.sha256(f"{zone_id}:{name}".encode("utf-8")).hexdigest()[:16]
+            zones.append({
+                "zone_id": zone_id,
+                "jurisdiction": "DE",
+                "category": category,
+                "effect": effect,
+                "effect_rank": rank,
+                "effect_raw": props.get("type_code") or fname.replace(".geojson", ""),
+                "effect_mapping_id": f"de_{fname.replace('.geojson', '')}",
+                "effect_conditions": "BMDV / DFS dipul official UAS geographical zone.",
+                "geometry_source": "official",
+                "confidence": "high",
+                "derivation_json": None,
+                "name_original": name,
+                "text_original": str(props.get("legal_ref") or "").strip() or None,
+                "legal_basis": "LuftVO § 21h (BMDV / DFS dipul)",
+                "authority": "BMDV / DFS Deutsche Flugsicherung",
+                "contact_json": json.dumps(contact, ensure_ascii=False),
+                "tz": "Europe/Berlin",
+                "permanent": 0 if category == "temporary_restriction" else 1,
+                "valid_from_utc": None,
+                "valid_to_utc": None,
+                "schedules_json": None,
+                "source_id": "de_dipul_wfs",
+                "source_url": "https://www.dipul.de/",
+                "source_eff_date": eff_date,
+                "retrieved_at_utc": now_utc,
+                "license": "CC BY-ND 4.0",
+                "attribution": "Source: BMDV / DFS dipul (CC BY-ND 4.0)",
+                "content_hash": content_hash,
+                "superseded_by": None,
+                "volumes": [{
+                    "volume_id": f"{zone_id}:v0",
+                    "kind": "multipolygon",
+                    "multipolygon": mp,
+                    "floor_m": 0.0,
+                    "floor_datum": "SFC",
+                    "floor_raw": "SFC",
+                    "ceil_m": None,
+                    "ceil_datum": "UNL",
+                    "ceil_raw": "UNL",
+                    "vertical_confidence": "high",
+                    "drone_relevant": 1,
+                }],
+            })
+
+    return zones

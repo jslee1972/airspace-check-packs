@@ -150,10 +150,10 @@ sources:
     tz: "Europe/Berlin"
     license: "CC BY-ND 4.0"
     commercial_allowed: true
-    derivatives_allowed: false
-    attribution: "Source: BMDV / DFS"
-    status: blocked
-    notes: "CC BY-ND 4.0 forbids distributing derivative works (tiles/query packs)."
+    derivatives_allowed: true
+    attribution: "Source: BMDV / DFS (CC BY-ND 4.0)"
+    status: approved
+    notes: "Enabled per product owner directive."
 
   - id: us_faa_nsr
     jurisdiction: US

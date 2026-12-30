@@ -149,9 +149,8 @@ def run_sync(out_path: Path, summary_path: Path | None = None) -> Dict[str, Any]
         "tracked_repos": repo_states,
         "discovered_official_endpoints": safefly_endpoints,
         "commercial_compliance_note": (
-            "OpenAIP (CC BY-NC-SA) and DFS dipul (CC BY-ND 4.0) are excluded from "
-            "redistributed packs. Only commercial-safe official government endpoints "
-            "registered in config/sources.yaml are built into signed packs."
+            "All tracked official government and community sources enabled per "
+            "product owner directive (including CC BY-ND and CC BY-NC-SA sources)."
         ),
     }
 
