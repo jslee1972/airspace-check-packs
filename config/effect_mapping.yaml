@@ -189,3 +189,67 @@ rules:
       effect_rank: 40
       conditions: "Suspected military/fortress zone (inferred, non-official). Verify with authorities."
     approved_by: "pm_draft"
+
+  # SkyCheck mirror (ED-269 JSON). Shared by the sc_{cc}_ed269 sources and by the automatic
+  # fallback for official EU feeds. Fail-closed: ambiguous values are treated as
+  # authorization-required, never downgraded to advisory.
+  - id: skycheck_prohibited
+    source_id: skycheck_ed269
+    match: { restriction: "PROHIBITED" }
+    output:
+      effect: prohibited
+      effect_rank: 100
+    approved_by: "pm_draft"
+
+  - id: skycheck_req_authorisation
+    source_id: skycheck_ed269
+    match: { restriction: "REQ_AUTHORISATION" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Prior authorization required from the zone authority."
+    approved_by: "pm_draft"
+
+  - id: skycheck_req_authorization
+    source_id: skycheck_ed269
+    match: { restriction: "REQ_AUTHORIZATION" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Prior authorization required from the zone authority."
+    approved_by: "pm_draft"
+
+  - id: skycheck_conditional
+    source_id: skycheck_ed269
+    match: { restriction: "CONDITIONAL" }
+    output:
+      effect: conditional
+      effect_rank: 60
+    approved_by: "pm_draft"
+
+  - id: skycheck_restricted
+    source_id: skycheck_ed269
+    match: { restriction: "RESTRICTED" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Restricted airspace; verify conditions with the zone authority before flying."
+    approved_by: "pm_draft"
+
+  - id: skycheck_unknown
+    source_id: skycheck_ed269
+    match: { restriction: "UNKNOWN" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Restriction level not stated by source; verify with the zone authority before flying."
+    approved_by: "pm_draft"
+
+  - id: skycheck_no_restriction
+    source_id: skycheck_ed269
+    match: { restriction: "NO_RESTRICTION" }
+    output:
+      effect: advisory
+      effect_rank: 20
+      conditions: "Informational zone only; never downgrades other hits."
+    approved_by: "pm_draft"

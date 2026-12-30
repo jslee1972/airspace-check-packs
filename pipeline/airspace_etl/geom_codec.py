@@ -36,6 +36,24 @@ def densify_ring_geodesic(coords: Iterable[Tuple[float, float]], max_seg_m: floa
     return out
 
 
+def geodesic_circle(lon: float, lat: float, radius_m: float, steps: int = 64) -> MultiPolygon:
+    """Build an outward-safe geodesic circle polygon around (lon, lat)."""
+    if radius_m <= 0:
+        raise ValueError(f"Non-positive circle radius: {radius_m}")
+    # Expand slightly by 1 / cos(pi / steps) so the inscribed polygon never under-covers the true circle.
+    safe_r = radius_m / math.cos(math.pi / steps)
+    ring = []
+    for i in range(steps):
+        az = (360.0 * i) / steps
+        lon2, lat2, _ = GEOD.fwd(lon, lat, az, safe_r)
+        ring.append((lon2, lat2))
+    ring.append(ring[0])
+    poly = Polygon(ring)
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    return MultiPolygon([poly]) if isinstance(poly, Polygon) else poly
+
+
 def normalize_polygon_geometry(geojson_geom: dict, max_seg_m: float = 1000.0) -> MultiPolygon:
     """Validate, repair (<=1% area delta), and geodesically densify a GeoJSON Polygon/MultiPolygon."""
     raw = shape(geojson_geom)
@@ -56,8 +74,12 @@ def normalize_polygon_geometry(geojson_geom: dict, max_seg_m: float = 1000.0) ->
     elif isinstance(raw, MultiPolygon):
         polys = list(raw.geoms)
     else:
-        # GeometryCollection from make_valid: keep polygonal parts only
-        polys = [g for g in getattr(raw, "geoms", []) if isinstance(g, Polygon) and not g.is_empty]
+        # GeometryCollection from make_valid: keep polygonal parts only (parts may be MultiPolygons)
+        for part in getattr(raw, "geoms", []):
+            if isinstance(part, Polygon) and not part.is_empty:
+                polys.append(part)
+            elif isinstance(part, MultiPolygon):
+                polys.extend(p for p in part.geoms if not p.is_empty)
 
     if not polys:
         raise ValueError(f"No polygonal geometry found: {raw.geom_type}")

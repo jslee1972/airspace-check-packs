@@ -48,7 +48,7 @@ jobs:
         run: |
           uv run python -m airspace_etl.github_upstream_sync --out dist/release_packs/upstream_sync_report.json
 
-      - name: Run automated multi-country ETL & sign packs
+      - name: Run automated multi-country ETL (official feeds first, SkyCheck fallback) & sign packs
         working-directory: pipeline
         env:
           AIRSPACE_SIGNING_KEY_ID: ${{ secrets.AIRSPACE_SIGNING_KEY_ID || 'dev-key-1' }}
@@ -67,6 +67,6 @@ jobs:
           if ! gh release view latest >/dev/null 2>&1; then
             gh release create latest \
               --title "Latest Signed Airspace Packs" \
-              --notes "Automated weekly build of Ed25519-signed offline airspace packs and PMTiles."
+              --notes "Automated weekly build of Ed25519-signed offline airspace packs and PMTiles (direct official feeds first; SkyCheck mirror fallback for AT, BE, BG, FR, IS, LU, RO, SI, SK and for unavailable official EU feeds)."
           fi
           gh release upload latest dist/release_packs/* --clobber

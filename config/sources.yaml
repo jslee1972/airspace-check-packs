@@ -197,3 +197,151 @@ sources:
     attribution: "Inferred reference layer (Non-official)"
     status: candidate
     notes: "Test fixture for INV-2 and INV-4 guardrails. Taiwan military completeness remains locked=true."
+
+  # ---- SkyCheck sources (mradeck/skycheck-project): used ONLY for countries without a
+  # direct official API wired up above. Mirror of national ED-269 feeds; the mirror repo
+  # carries no licence, so the licence here is that of the original publisher (see LICENSES.md).
+
+  - id: sc_at_ed269
+    jurisdiction: AT
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Austro Control (Austria) (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-at.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-at.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Vienna"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Austro Control (Austria), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: candidate
+
+  - id: sc_be_ed269
+    jurisdiction: BE
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Belgian Civil Aviation Authority (DGTA) / skeyes (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-be.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-be.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Brussels"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Belgian Civil Aviation Authority (DGTA) / skeyes, as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: candidate
+
+  - id: sc_bg_ed269
+    jurisdiction: BG
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Civil Aviation Administration of Bulgaria (CAA BG) (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-bg.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-bg.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Sofia"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Civil Aviation Administration of Bulgaria (CAA BG), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: candidate
+
+  - id: sc_fr_ed269
+    jurisdiction: FR
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "DGAC (France) (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-fr.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-fr.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Paris"
+    license: "Licence Ouverte 2.0"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: DGAC (France), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: candidate
+
+  - id: sc_is_ed269
+    jurisdiction: IS
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Icelandic Transport Authority (Samgongustofa) (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-is.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-is.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Atlantic/Reykjavik"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Icelandic Transport Authority (Samgongustofa), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: candidate
+
+  - id: sc_lu_ed269
+    jurisdiction: LU
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Direction de l'Aviation Civile (Luxembourg) (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-lu.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-lu.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Luxembourg"
+    license: "CC0 1.0"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Direction de l'Aviation Civile (Luxembourg), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: candidate
+
+  - id: sc_ro_ed269
+    jurisdiction: RO
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "ROMATSA / AACR (Romania) (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-ro.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-ro.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Bucharest"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: ROMATSA / AACR (Romania), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: candidate
+
+  - id: sc_si_ed269
+    jurisdiction: SI
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Javna agencija za civilno letalstvo RS (Slovenia CAA) (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-si.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-si.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Ljubljana"
+    license: "unknown (site terms: data must remain unchanged)"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Javna agencija za civilno letalstvo RS (Slovenia CAA), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: restricted
+
+  - id: sc_sk_ed269
+    jurisdiction: SK
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Dopravny urad (Slovakia) (via SkyCheck mirror)"
+    raw_path: "data/raw/skycheck/uas-zones-sk.json"
+    url: "https://raw.githubusercontent.com/mradeck/skycheck-project/HEAD/data/uas-zones-sk.json"
+    format: ed269_json
+    mapping_source_id: skycheck_ed269
+    geometry_source: official
+    tz: "Europe/Bratislava"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Dopravny urad (Slovakia), as mirrored by SkyCheck (github.com/mradeck/skycheck-project)"
+    status: candidate

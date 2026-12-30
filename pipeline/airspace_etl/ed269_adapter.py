@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 from shapely.geometry import MultiPolygon, Polygon
 
-from .geom_codec import normalize_polygon_geometry
+from .geom_codec import geodesic_circle, normalize_polygon_geometry
 
 FT_TO_M = 0.3048
 
@@ -112,11 +112,13 @@ def parse_ed269_source(
     max_features: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     raw_path = repo_root / source_cfg["raw_path"]
-    with open(raw_path, "r", encoding="utf-8") as f:
+    with open(raw_path, "r", encoding="utf-8-sig") as f:
         doc = json.load(f)
 
     now_utc = int(datetime.now(timezone.utc).timestamp())
     source_id = source_cfg["id"]
+    # Mirrors (e.g. SkyCheck) share one rule set across many source ids.
+    mapping_source_id = source_cfg.get("mapping_source_id", source_id)
     jurisdiction = source_cfg["jurisdiction"]
     tz = source_cfg.get("tz", "UTC")
     features = doc if isinstance(doc, list) else doc.get("features", [])
@@ -125,9 +127,10 @@ def parse_ed269_source(
 
     zones: List[Dict[str, Any]] = []
     seen_ids: Dict[str, int] = {}
+    skipped_volumes = 0
     for idx, ft in enumerate(features):
-        raw_restriction = ft.get("restriction")
-        effect, effect_rank, conditions, mapping_id = resolve_effect(mapping_cfg, source_id, raw_restriction)
+        raw_restriction = ft.get("restriction") or "UNKNOWN"
+        effect, effect_rank, conditions, mapping_id = resolve_effect(mapping_cfg, mapping_source_id, raw_restriction)
         orig_id = str(ft.get("identifier") or f"idx_{idx}")
         count = seen_ids.get(orig_id, 0) + 1
         seen_ids[orig_id] = count
@@ -145,11 +148,16 @@ def parse_ed269_source(
         volumes = []
         for g_idx, g in enumerate(ft.get("geometry") or []):
             hp = g.get("horizontalProjection")
-            if not hp or hp.get("type") not in ("Polygon", "MultiPolygon"):
+            if not hp or hp.get("type") not in ("Polygon", "MultiPolygon", "Circle"):
                 continue
             try:
-                mp = normalize_polygon_geometry(hp, max_seg_m=1000.0)
+                if hp["type"] == "Circle":
+                    lon, lat = hp["center"][:2]
+                    mp = geodesic_circle(float(lon), float(lat), float(hp["radius"]))
+                else:
+                    mp = normalize_polygon_geometry(hp, max_seg_m=1000.0)
             except Exception:
+                skipped_volumes += 1
                 continue
             uom = g.get("uomDimensions", "M")
             floor_m, floor_datum, floor_raw = convert_altitude(
@@ -214,6 +222,8 @@ def parse_ed269_source(
             "volumes": volumes,
         })
 
+    if skipped_volumes:
+        print(f"[WARN] {source_id}: {skipped_volumes} unparseable volume(s) skipped")
     return zones
 
 

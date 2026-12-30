@@ -20,7 +20,7 @@ import tempfile
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from nacl.signing import SigningKey
 
@@ -29,6 +29,11 @@ from .ed318_adapter import parse_ed318_source
 from .global_adapters import parse_us_nps_parks
 from .multi_adapters import parse_sweden_wfs, parse_us_arcgis
 from .pack_builder import write_sqlite_pack
+from .skycheck_fallback import (
+    SKYCHECK_ONLY,
+    load_skycheck_zones,
+    skycheck_completeness_rows,
+)
 from .tile_builder import export_zones_to_geojson_seq
 from .tw_fortress_ref import build_tw_fortress_reference_zones
 from .tw_national_parks_adapter import parse_taiwan_national_parks
@@ -218,79 +223,92 @@ def run_update(
             ],
         )
 
-    # Finland (Traficom ED-269)
-    if (repo_root / by_id["fi_traficom_ed269"]["raw_path"]).exists():
-        fi_zones = parse_ed269_source(by_id["fi_traficom_ed269"], mapping_cfg, repo_root)
+    def official_or_skycheck(
+        cc: str,
+        build_official: Callable[[], List[Dict[str, Any]]],
+        completeness_rows: List[tuple],
+    ) -> None:
+        """Direct official feed first; SkyCheck mirror only if it is unavailable or yields no zones."""
+        zones: List[Dict[str, Any]] = []
+        try:
+            zones = build_official()
+        except Exception as exc:
+            print(f"[WARN] {cc.upper()} official feed failed: {exc}")
+        if zones:
+            emit_pack(f"{cc}_v1", f"{cc}_pack_v1.sqlite", cc.upper(), zones, completeness_rows)
+            return
+        print(f"[FALLBACK] {cc.upper()}: no official data, trying SkyCheck uas-zones-{cc}.json")
+        sc_zones = load_skycheck_zones(cc, by_id, mapping_cfg, repo_root, fetch_live, _download_file)
         emit_pack(
-            "fi_v1",
-            "fi_pack_v1.sqlite",
-            "FI",
-            fi_zones,
-            completeness_rows=[
-                ("FI", "prohibited_airspace", 1, "present", "complete", 0, "fi_traficom_ed269", now_utc, 7 * 86400),
-                ("FI", "airport_vicinity", 1, "present", "complete", 0, "fi_traficom_ed269", now_utc, 7 * 86400),
-            ],
+            f"{cc}_v1", f"{cc}_pack_v1.sqlite", cc.upper(), sc_zones,
+            skycheck_completeness_rows(cc, now_utc),
         )
 
+    def raw_exists(source_id: str) -> bool:
+        return (repo_root / by_id[source_id]["raw_path"]).exists()
+
+    # Finland (Traficom ED-269)
+    official_or_skycheck(
+        "fi",
+        lambda: parse_ed269_source(by_id["fi_traficom_ed269"], mapping_cfg, repo_root)
+        if raw_exists("fi_traficom_ed269") else [],
+        [
+            ("FI", "prohibited_airspace", 1, "present", "complete", 0, "fi_traficom_ed269", now_utc, 7 * 86400),
+            ("FI", "airport_vicinity", 1, "present", "complete", 0, "fi_traficom_ed269", now_utc, 7 * 86400),
+        ],
+    )
+
     # Sweden (LFV WFS + LFV ED-318 merged!)
-    se_zones: List[Dict[str, Any]] = []
-    if (repo_root / "data/raw/se").exists():
-        se_zones.extend(parse_sweden_wfs(repo_root))
-    if (repo_root / by_id["se_lfv_ed318"]["raw_path"]).exists():
-        se_zones.extend(parse_ed318_source(by_id["se_lfv_ed318"], mapping_cfg, repo_root))
-    emit_pack(
-        "se_v1",
-        "se_pack_v1.sqlite",
-        "SE",
-        se_zones,
-        completeness_rows=[
+    def build_se() -> List[Dict[str, Any]]:
+        zones: List[Dict[str, Any]] = []
+        if (repo_root / "data/raw/se").exists():
+            zones.extend(parse_sweden_wfs(repo_root))
+        if raw_exists("se_lfv_ed318"):
+            zones.extend(parse_ed318_source(by_id["se_lfv_ed318"], mapping_cfg, repo_root))
+        return zones
+
+    official_or_skycheck(
+        "se",
+        build_se,
+        [
             ("SE", "prohibited_airspace", 1, "present", "complete", 0, "se_lfv_ed318", now_utc, 7 * 86400),
             ("SE", "airport_vicinity", 1, "present", "complete", 0, "se_lfv_wfs", now_utc, 7 * 86400),
         ],
     )
 
     # Estonia (EANS GeoJSON)
-    if (repo_root / by_id["ee_eans_geojson"]["raw_path"]).exists():
-        ee_zones = parse_ed318_source(by_id["ee_eans_geojson"], mapping_cfg, repo_root)
-        emit_pack(
-            "ee_v1",
-            "ee_pack_v1.sqlite",
-            "EE",
-            ee_zones,
-            completeness_rows=[
-                ("EE", "prohibited_airspace", 1, "present", "complete", 0, "ee_eans_geojson", now_utc, 7 * 86400),
-                ("EE", "airport_vicinity", 1, "present", "complete", 0, "ee_eans_geojson", now_utc, 7 * 86400),
-            ],
-        )
+    official_or_skycheck(
+        "ee",
+        lambda: parse_ed318_source(by_id["ee_eans_geojson"], mapping_cfg, repo_root)
+        if raw_exists("ee_eans_geojson") else [],
+        [
+            ("EE", "prohibited_airspace", 1, "present", "complete", 0, "ee_eans_geojson", now_utc, 7 * 86400),
+            ("EE", "airport_vicinity", 1, "present", "complete", 0, "ee_eans_geojson", now_utc, 7 * 86400),
+        ],
+    )
 
     # Norway (Luftfartstilsynet ED-269)
-    if (repo_root / by_id["no_caa_ed269"]["raw_path"]).exists():
-        no_zones = parse_ed269_source(by_id["no_caa_ed269"], mapping_cfg, repo_root)
-        emit_pack(
-            "no_v1",
-            "no_pack_v1.sqlite",
-            "NO",
-            no_zones,
-            completeness_rows=[
-                ("NO", "prohibited_airspace", 1, "present", "complete", 0, "no_caa_ed269", now_utc, 7 * 86400),
-                ("NO", "airport_vicinity", 1, "present", "complete", 0, "no_caa_ed269", now_utc, 7 * 86400),
-                ("NO", "national_park", 1, "present", "complete", 0, "no_caa_ed269", now_utc, 30 * 86400),
-            ],
-        )
+    official_or_skycheck(
+        "no",
+        lambda: parse_ed269_source(by_id["no_caa_ed269"], mapping_cfg, repo_root)
+        if raw_exists("no_caa_ed269") else [],
+        [
+            ("NO", "prohibited_airspace", 1, "present", "complete", 0, "no_caa_ed269", now_utc, 7 * 86400),
+            ("NO", "airport_vicinity", 1, "present", "complete", 0, "no_caa_ed269", now_utc, 7 * 86400),
+            ("NO", "national_park", 1, "present", "complete", 0, "no_caa_ed269", now_utc, 30 * 86400),
+        ],
+    )
 
     # Netherlands (LVNL / IenW ED-269)
-    if (repo_root / by_id["nl_ienw_ed269"]["raw_path"]).exists():
-        nl_zones = parse_ed269_source(by_id["nl_ienw_ed269"], mapping_cfg, repo_root)
-        emit_pack(
-            "nl_v1",
-            "nl_pack_v1.sqlite",
-            "NL",
-            nl_zones,
-            completeness_rows=[
-                ("NL", "prohibited_airspace", 1, "present", "complete", 0, "nl_ienw_ed269", now_utc, 7 * 86400),
-                ("NL", "airport_vicinity", 1, "present", "complete", 0, "nl_ienw_ed269", now_utc, 7 * 86400),
-            ],
-        )
+    official_or_skycheck(
+        "nl",
+        lambda: parse_ed269_source(by_id["nl_ienw_ed269"], mapping_cfg, repo_root)
+        if raw_exists("nl_ienw_ed269") else [],
+        [
+            ("NL", "prohibited_airspace", 1, "present", "complete", 0, "nl_ienw_ed269", now_utc, 7 * 86400),
+            ("NL", "airport_vicinity", 1, "present", "complete", 0, "nl_ienw_ed269", now_utc, 7 * 86400),
+        ],
+    )
 
     # Cyprus (DCA ED-269)
     if (repo_root / by_id["cy_dca_ed269"]["raw_path"]).exists():
@@ -341,6 +359,14 @@ def run_update(
             ("US", "airport_vicinity", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
         ],
     )
+
+    # SkyCheck-only European countries (no direct official API wired up)
+    for cc in SKYCHECK_ONLY:
+        emit_pack(
+            f"{cc}_v1", f"{cc}_pack_v1.sqlite", cc.upper(),
+            load_skycheck_zones(cc, by_id, mapping_cfg, repo_root, fetch_live, _download_file),
+            skycheck_completeness_rows(cc, now_utc),
+        )
 
     # 3. Build PMTiles if requested
     pmtiles_meta = None

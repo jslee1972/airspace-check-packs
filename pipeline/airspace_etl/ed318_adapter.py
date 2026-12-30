@@ -27,27 +27,10 @@ from .ed269_adapter import (
     map_ed269_category,
     resolve_effect,
 )
+from .geom_codec import geodesic_circle as _geodesic_circle
 from .geom_codec import normalize_polygon_geometry
 
 _GEOD = Geod(ellps="WGS84")
-
-
-def _geodesic_circle(lon: float, lat: float, radius_m: float, steps: int = 64) -> MultiPolygon:
-    """Build an outward-safe geodesic circle polygon around (lon, lat)."""
-    if radius_m <= 0:
-        raise ValueError(f"Non-positive circle radius: {radius_m}")
-    # Expand slightly by 1 / cos(pi / steps) so the inscribed polygon never under-covers the true circle.
-    safe_r = radius_m / math.cos(math.pi / steps)
-    ring = []
-    for i in range(steps):
-        az = (360.0 * i) / steps
-        lon2, lat2, _ = _GEOD.fwd(lon, lat, az, safe_r)
-        ring.append((lon2, lat2))
-    ring.append(ring[0])
-    poly = Polygon(ring)
-    if not poly.is_valid:
-        poly = poly.buffer(0)
-    return MultiPolygon([poly]) if isinstance(poly, Polygon) else poly
 
 
 def _pick_localized_text(val: Any) -> Optional[str]:
