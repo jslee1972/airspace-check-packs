@@ -92,11 +92,6 @@ def build_tw_fortress_reference_zones() -> List[Dict[str, Any]]:
                 f"【參考示意範圍，非官方地籍界線】{region_note}。"
                 f"{rule_note} 實際界線請以國防部最新公告為準。"
             )
-            contact = {
-                "url": "https://www.mnd.gov.tw/",
-                "application_url": "https://www.mnd.gov.tw/",
-                "application_url_is_fallback": True,
-            }
             zones.append({
                 "zone_id": zone_id,
                 "jurisdiction": "TW",
@@ -117,7 +112,7 @@ def build_tw_fortress_reference_zones() -> List[Dict[str, Any]]:
                 "text_original": text,
                 "legal_basis": "要塞堡壘地帶法第3、4、5、9、13條",
                 "authority": authority,
-                "contact_json": json.dumps(contact, ensure_ascii=False),
+                "contact_json": None,
                 "tz": "Asia/Taipei",
                 "permanent": 1,
                 "valid_from_utc": None,
