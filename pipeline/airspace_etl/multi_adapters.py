@@ -223,8 +223,6 @@ def parse_us_arcgis(repo_root: Path) -> List[Dict[str, Any]]:
             ceil_m, ceil_datum, ceil_raw = parse_altitude_text(props.get("Ceiling"), is_upper=True)
             contact = {
                 "phone": props.get("POC"),
-                "application_url": "https://faadronezone-access.faa.gov/",
-                "application_url_is_fallback": True,
             }
             zones.append({
                 "zone_id": zone_id,

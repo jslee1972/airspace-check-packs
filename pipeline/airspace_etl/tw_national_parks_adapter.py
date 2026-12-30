@@ -35,6 +35,9 @@ PARKS_META: List[Tuple[str, str, str, str, List[str]]] = [
     ("shoushan", "壽山國家自然公園 (Shoushan National Nature Park)", "國家自然公園管理處", "https://www.gov.tw/News_Content_2_371377", ["shoushan.zip"]),
 ]
 
+# Parks with no drone-permit application channel: strictly prohibited.
+CLOSED_PARKS = {"dongsha"}
+
 
 def _load_polygons_from_zip(zip_path: Path, park_key: str) -> List[Polygon]:
     polys: List[Polygon] = []
@@ -110,21 +113,31 @@ def parse_taiwan_national_parks(repo_root: Path) -> List[Dict[str, Any]]:
 
         mp = normalize_polygon_geometry(mapping(merged), max_seg_m=1000.0)
         zone_id = f"tw_nps_174421:{park_key}"
-        contact = {
-            "url": app_url,
-            "application_url": app_url,
-            "application_url_is_fallback": "gov.tw/News_Content" in app_url,
-            "interval_before": "P7D",
-        }
+        # Parks that accept drone permit applications are authorization zones
+        # (apply button shown); strictly closed parks stay prohibited with no
+        # application link, so the app never shows both.
+        closed = park_key in CLOSED_PARKS
+        if closed:
+            contact = {}
+        else:
+            contact = {
+                "url": app_url,
+                "application_url": app_url,
+                "application_url_is_fallback": "gov.tw/News_Content" in app_url,
+                "interval_before": "P7D",
+            }
         zones.append({
             "zone_id": zone_id,
             "jurisdiction": "TW",
             "category": "national_park",
-            "effect": "prohibited",
-            "effect_rank": 100,
+            "effect": "prohibited" if closed else "authorization",
+            "effect_rank": 100 if closed else 80,
             "effect_raw": "NATIONAL_PARK",
             "effect_mapping_id": "tw_nps_national_park",
-            "effect_conditions": "國家公園範圍內未經許可禁止操作遙控無人機，請向各管理處確認公告並申請許可。",
+            "effect_conditions": (
+                "東沙環礁國家公園為管制區域，禁止操作遙控無人機。" if closed
+                else "國家公園範圍內未經許可禁止操作遙控無人機，請向各管理處確認公告並申請許可。"
+            ),
             "geometry_source": "official",
             "confidence": "high",
             "derivation_json": None,

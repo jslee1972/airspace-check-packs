@@ -61,9 +61,7 @@ def parse_us_nps_parks(
             else "https://www.nps.gov/subjects/aviation/unmanned-aircraft.htm"
         )
         contact = {
-            "url": "https://www.nps.gov/subjects/aviation/unmanned-aircraft.htm",
-            "application_url": app_url,
-            "application_url_is_fallback": False,
+            "url": app_url,
         }
         content_hash = hashlib.sha256(f"{zone_id}:{full_name}".encode("utf-8")).hexdigest()[:16]
 
