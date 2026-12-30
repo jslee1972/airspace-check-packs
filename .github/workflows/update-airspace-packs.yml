@@ -1,0 +1,65 @@
+name: Update Global Airspace Packs
+
+on:
+  schedule:
+    # Every Monday at 04:00 UTC
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      sequence:
+        description: "Optional explicit TUF sequence number (leave empty to auto-increment)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install tippecanoe and pmtiles
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsqlite3-dev zlib1g-dev git curl
+          git clone --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          make -C /tmp/tippecanoe -j$(nproc)
+          sudo make -C /tmp/tippecanoe install
+          curl -fsSL https://github.com/protomaps/go-pmtiles/releases/download/v1.22.2/go-pmtiles_1.22.2_Linux_x86_64.tar.gz \
+            | tar -xz -C /usr/local/bin pmtiles
+
+      - name: Fetch previous timestamp.json for monotonic sequence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/release_packs
+          gh release download latest -p "timestamp.json" -D dist/release_packs --clobber || true
+
+      - name: Run automated multi-country ETL & sign packs
+        working-directory: pipeline
+        env:
+          AIRSPACE_SIGNING_KEY_ID: ${{ secrets.AIRSPACE_SIGNING_KEY_ID || 'dev-key-1' }}
+          AIRSPACE_SIGNING_KEY_B64: ${{ secrets.AIRSPACE_SIGNING_KEY_B64 }}
+        run: |
+          SEQ_ARG=""
+          if [ -n "${{ github.event.inputs.sequence }}" ]; then
+            SEQ_ARG="--sequence ${{ github.event.inputs.sequence }}"
+          fi
+          uv run python -m airspace_etl.auto_update --out dist/release_packs $SEQ_ARG
+
+      - name: Publish signed packs to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest \
+              --title "Latest Signed Airspace Packs" \
+              --notes "Automated weekly build of Ed25519-signed offline airspace packs and PMTiles."
+          fi
+          gh release upload latest dist/release_packs/* --clobber

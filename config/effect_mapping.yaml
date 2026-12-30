@@ -1,0 +1,191 @@
+mapping_version: "2026-12-29.1"
+
+# Strict fail-closed mapping: any unmapped raw restriction value MUST fail ETL.
+rules:
+  # Switzerland (ED-269)
+  - id: ch_req_auth
+    source_id: ch_foca_ed269
+    match: { restriction: "REQ_AUTHORISATION" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Prior authorization or exemption required from FOCA / designated authority."
+    approved_by: "pm_draft"
+
+  - id: ch_prohibited
+    source_id: ch_foca_ed269
+    match: { restriction: "PROHIBITED" }
+    output:
+      effect: prohibited
+      effect_rank: 100
+    approved_by: "pm_draft"
+
+  # Finland (ED-269)
+  - id: fi_prohibited
+    source_id: fi_traficom_ed269
+    match: { restriction: "PROHIBITED" }
+    output:
+      effect: prohibited
+      effect_rank: 100
+    approved_by: "pm_draft"
+
+  - id: fi_req_auth
+    source_id: fi_traficom_ed269
+    match: { restriction: "REQ_AUTHORISATION" }
+    output:
+      effect: authorization
+      effect_rank: 80
+    approved_by: "pm_draft"
+
+  - id: fi_no_restriction
+    source_id: fi_traficom_ed269
+    match: { restriction: "NO_RESTRICTION" }
+    output:
+      effect: advisory
+      effect_rank: 20
+      conditions: "Informational zone only; never downgrades other hits."
+    approved_by: "pm_draft"
+
+  # Netherlands (ED-269)
+  - id: nl_prohibited
+    source_id: nl_ienw_ed269
+    match: { restriction: "PROHIBITED" }
+    output: { effect: prohibited, effect_rank: 100 }
+    approved_by: "pm_draft"
+
+  - id: nl_req_auth
+    source_id: nl_ienw_ed269
+    match: { restriction: "REQ_AUTHORISATION" }
+    output: { effect: authorization, effect_rank: 80 }
+    approved_by: "pm_draft"
+
+  - id: nl_conditional
+    source_id: nl_ienw_ed269
+    match: { restriction: "CONDITIONAL" }
+    output: { effect: conditional, effect_rank: 60 }
+    approved_by: "pm_draft"
+
+  - id: nl_no_restriction
+    source_id: nl_ienw_ed269
+    match: { restriction: "NO_RESTRICTION" }
+    output: { effect: advisory, effect_rank: 20 }
+    approved_by: "pm_draft"
+
+  # Cyprus (ED-269)
+  - id: cy_prohibited
+    source_id: cy_dca_ed269
+    match: { restriction: "PROHIBITED" }
+    output: { effect: prohibited, effect_rank: 100 }
+    approved_by: "pm_draft"
+
+  - id: cy_req_auth
+    source_id: cy_dca_ed269
+    match: { restriction: "REQ_AUTHORISATION" }
+    output: { effect: authorization, effect_rank: 80 }
+    approved_by: "pm_draft"
+
+  - id: cy_conditional
+    source_id: cy_dca_ed269
+    match: { restriction: "CONDITIONAL" }
+    output: { effect: conditional, effect_rank: 60 }
+    approved_by: "pm_draft"
+
+  - id: cy_no_restriction
+    source_id: cy_dca_ed269
+    match: { restriction: "NO_RESTRICTION" }
+    output: { effect: advisory, effect_rank: 20 }
+    approved_by: "pm_draft"
+
+  # Sweden (ED-318)
+  - id: se_ed318_prohibited
+    source_id: se_lfv_ed318
+    match: { restriction: "PROHIBITED" }
+    output: { effect: prohibited, effect_rank: 100 }
+    approved_by: "pm_draft"
+
+  - id: se_ed318_req_auth
+    source_id: se_lfv_ed318
+    match: { restriction: "REQ_AUTHORISATION" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Prior authorization required from Swedish Transport Agency / zone authority."
+    approved_by: "pm_draft"
+
+  - id: se_ed318_conditional
+    source_id: se_lfv_ed318
+    match: { restriction: "CONDITIONAL" }
+    output: { effect: conditional, effect_rank: 60 }
+    approved_by: "pm_draft"
+
+  - id: se_ed318_no_restriction
+    source_id: se_lfv_ed318
+    match: { restriction: "NO_RESTRICTION" }
+    output: { effect: advisory, effect_rank: 20 }
+    approved_by: "pm_draft"
+
+  # Estonia (EANS GeoJSON)
+  - id: ee_prohibited
+    source_id: ee_eans_geojson
+    match: { restriction: "PROHIBITED" }
+    output: { effect: prohibited, effect_rank: 100 }
+    approved_by: "pm_draft"
+
+  - id: ee_req_auth
+    source_id: ee_eans_geojson
+    match: { restriction: "REQ_AUTHORISATION" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Operational authorization required from Estonian Transport Administration / EANS."
+    approved_by: "pm_draft"
+
+  - id: ee_conditional
+    source_id: ee_eans_geojson
+    match: { restriction: "CONDITIONAL" }
+    output: { effect: conditional, effect_rank: 60 }
+    approved_by: "pm_draft"
+
+  - id: ee_no_restriction
+    source_id: ee_eans_geojson
+    match: { restriction: "NO_RESTRICTION" }
+    output: { effect: advisory, effect_rank: 20 }
+    approved_by: "pm_draft"
+
+  # Norway (ED-269)
+  - id: no_prohibited
+    source_id: no_caa_ed269
+    match: { restriction: "PROHIBITED" }
+    output: { effect: prohibited, effect_rank: 100 }
+    approved_by: "pm_draft"
+
+  - id: no_req_auth
+    source_id: no_caa_ed269
+    match: { restriction: "REQ_AUTHORISATION" }
+    output:
+      effect: authorization
+      effect_rank: 80
+      conditions: "Prior permission required from Luftfartstilsynet / zone authority."
+    approved_by: "pm_draft"
+
+  - id: no_conditional
+    source_id: no_caa_ed269
+    match: { restriction: "CONDITIONAL" }
+    output: { effect: conditional, effect_rank: 60 }
+    approved_by: "pm_draft"
+
+  - id: no_no_restriction
+    source_id: no_caa_ed269
+    match: { restriction: "NO_RESTRICTION" }
+    output: { effect: advisory, effect_rank: 20 }
+    approved_by: "pm_draft"
+
+  # Taiwan Inferred Military Guardrail
+  - id: tw_military_inferred
+    source_id: tw_military_inferred_sample
+    match: { restriction: "INFERRED_MILITARY" }
+    output:
+      effect: suspected_inferred
+      effect_rank: 40
+      conditions: "Suspected military/fortress zone (inferred, non-official). Verify with authorities."
+    approved_by: "pm_draft"

@@ -1,0 +1,199 @@
+schema_version: 1
+sources:
+  - id: ch_foca_ed269
+    jurisdiction: CH
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, national_park]
+    publisher: "FOCA (BAZL)"
+    raw_path: "data/raw/ch/ch_zones_4326.json"
+    url: "https://data.geo.admin.ch/ch.bazl.einschraenkungen-drohnen/einschraenkungen-drohnen/einschraenkungen-drohnen_4326.json"
+    format: ed269_json
+    geometry_source: official
+    tz: "Europe/Zurich"
+    license: "opendata.swiss terms_by"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Federal Office of Civil Aviation (FOCA), swisstopo"
+    status: candidate
+    notes: "1,252 zones. Read terms_by full text before promoting to approved."
+
+  - id: fi_traficom_ed269
+    jurisdiction: FI
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, advisory_info]
+    publisher: "Traficom"
+    raw_path: "data/raw/fi/fi_zones.json"
+    url: "https://eservices.traficom.fi/Ilmatilasovellus/api/uas-reservations/json?lang=fi"
+    format: ed269_json
+    geometry_source: official
+    tz: "Europe/Helsinki"
+    default_application_url: "https://www.traficom.fi/fi/miehittamaton-ilmailu"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Finnish Transport and Communications Agency (Traficom)"
+    status: candidate
+    notes: "746 zones (591 REQ_AUTHORISATION, 120 NO_RESTRICTION, 35 PROHIBITED). Need license confirmation."
+
+  - id: nl_ienw_ed269
+    jurisdiction: NL
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace]
+    publisher: "Ministry of Infrastructure and Water Management (NL)"
+    raw_path: "data/raw/nl/nl_uas_ed269.json"
+    format: ed269_json
+    geometry_source: official
+    tz: "Europe/Amsterdam"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Rijksoverheid / LVNL"
+    status: candidate
+    notes: "774 zones. File date 2024-07-22, confirm freshness with LVNL."
+
+  - id: cy_dca_ed269
+    jurisdiction: CY
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace]
+    publisher: "Department of Civil Aviation Cyprus"
+    raw_path: "data/raw/cy/cy_geozones.json"
+    format: ed269_json
+    geometry_source: official
+    tz: "Asia/Nicosia"
+    license: "unknown"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: Department of Civil Aviation Cyprus"
+    status: candidate
+
+  - id: se_lfv_wfs
+    jurisdiction: SE
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace]
+    publisher: "LFV Sweden"
+    raw_path: "data/raw/se"
+    format: ogc_wfs_geojson
+    geometry_source: official
+    tz: "Europe/Stockholm"
+    license: "CC BY 4.0"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: LFV Sweden (CC BY 4.0)"
+    status: approved
+
+  - id: se_lfv_ed318
+    jurisdiction: SE
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, national_park]
+    publisher: "Transportstyrelsen / LFV Sweden"
+    raw_path: "data/raw/se/se_uas_ed318.json"
+    url: "https://dronechart.lfv.se/data/uas_zones_ED318.json"
+    format: ed318_json
+    geometry_source: official
+    tz: "Europe/Stockholm"
+    default_application_url: "https://www.transportstyrelsen.se/en/aviation/aircraft/drones-unmanned-aircraft/"
+    license: "CC BY 4.0"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: Transportstyrelsen / LFV Sweden (ED-318, CC BY 4.0)"
+    status: approved
+
+  - id: ee_eans_geojson
+    jurisdiction: EE
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, national_park]
+    publisher: "Estonian Air Navigation Services (EANS) / Transpordiamet"
+    raw_path: "data/raw/ee/ee_uas.geojson"
+    url: "https://utm.eans.ee/avm/utm/uas.geojson"
+    format: ed318_json
+    geometry_source: official
+    tz: "Europe/Tallinn"
+    default_application_url: "https://transpordiamet.ee/en/aviation/unmanned-aircraft-drones"
+    license: "Estonian Open Aviation Data"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: EANS / Estonian Transport Administration"
+    status: approved
+
+  - id: no_caa_ed269
+    jurisdiction: NO
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace, national_park]
+    publisher: "Civil Aviation Authority Norway (Luftfartstilsynet)"
+    raw_path: "data/raw/no/no_uas_ed269.json"
+    url: "https://dronesoner.no/"
+    format: ed269_json
+    geometry_source: official
+    tz: "Europe/Oslo"
+    default_application_url: "https://www.luftfartstilsynet.no/en/drones/"
+    license: "NLOD 2.0"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: Luftfartstilsynet (NLOD 2.0)"
+    status: approved
+
+  - id: us_nps_parks
+    jurisdiction: US
+    categories: [national_park]
+    publisher: "U.S. National Park Service (NPS)"
+    raw_path: "data/raw/us-nps/nps_boundaries.geojson"
+    url: "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/NPS_Land_Resources_Division_Boundary_and_Tract_Data_Service/FeatureServer/2/query?where=1%3D1&outFields=UNIT_CODE,UNIT_NAME,STATE&outSR=4326&geometryPrecision=4&maxAllowableOffset=0.001&f=geojson"
+    format: us_nps_geojson
+    geometry_source: official
+    tz: "America/New_York"
+    default_application_url: "https://www.nps.gov/subjects/aviation/unmanned-aircraft.htm"
+    license: "Public Domain (U.S. Government Work)"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: U.S. National Park Service (Public Domain)"
+    status: approved
+
+  - id: de_dipul_wfs
+    jurisdiction: DE
+    categories: [prohibited_airspace, airport_vicinity, restricted_airspace]
+    publisher: "BMDV / DFS (dipul)"
+    raw_path: "data/raw/de"
+    format: ogc_wfs_geojson
+    geometry_source: official
+    tz: "Europe/Berlin"
+    license: "CC BY-ND 4.0"
+    commercial_allowed: true
+    derivatives_allowed: false
+    attribution: "Source: BMDV / DFS"
+    status: blocked
+    notes: "CC BY-ND 4.0 forbids distributing derivative works (tiles/query packs)."
+
+  - id: us_faa_nsr
+    jurisdiction: US
+    categories: [military_fortress, prohibited_airspace]
+    publisher: "FAA / DoD"
+    raw_path: "data/raw/us-nsr/DoD_Mar_13.geojson"
+    format: arcgis_geojson
+    geometry_source: official
+    tz: "America/New_York"
+    license: "FAA UDDS Terms"
+    commercial_allowed: pending_review
+    derivatives_allowed: pending_review
+    attribution: "Source: FAA UAS Data Delivery System"
+    status: candidate
+    notes: "2,295 zones. Requires legal review of indemnification clause."
+
+  - id: us_faa_prohibited
+    jurisdiction: US
+    categories: [prohibited_airspace]
+    publisher: "FAA"
+    raw_path: "data/raw/us-prohibited/Prohibited_Areas.geojson"
+    format: arcgis_geojson
+    geometry_source: official
+    tz: "America/New_York"
+    license: "Public Use (FAA ADDS)"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Source: FAA ADDS"
+    status: approved
+
+  - id: tw_military_inferred_sample
+    jurisdiction: TW
+    categories: [military_fortress]
+    publisher: "Public Gazette / OSM (Inferred)"
+    format: canonical_seed
+    geometry_source: inferred
+    tz: "Asia/Taipei"
+    license: "ODbL 1.0 / Public Domain"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "Inferred reference layer (Non-official)"
+    status: candidate
+    notes: "Test fixture for INV-2 and INV-4 guardrails. Taiwan military completeness remains locked=true."
