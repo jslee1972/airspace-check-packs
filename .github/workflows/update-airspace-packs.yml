@@ -51,9 +51,10 @@ jobs:
       - name: Run automated multi-country ETL (official feeds first, SkyCheck fallback) & sign packs
         working-directory: pipeline
         env:
-          AIRSPACE_SIGNING_KEY_ID: ${{ secrets.AIRSPACE_SIGNING_KEY_ID || 'dev-key-1' }}
+          AIRSPACE_SIGNING_KEY_ID: ${{ secrets.AIRSPACE_SIGNING_KEY_ID || 'prod-2026a' }}
           AIRSPACE_SIGNING_KEY_B64: ${{ secrets.AIRSPACE_SIGNING_KEY_B64 }}
         run: |
+          if [ -z "$AIRSPACE_SIGNING_KEY_B64" ]; then echo "AIRSPACE_SIGNING_KEY_B64 secret is not set; refusing to publish dev-signed packs"; exit 1; fi
           SEQ_ARG=""
           if [ -n "${{ github.event.inputs.sequence }}" ]; then
             SEQ_ARG="--sequence ${{ github.event.inputs.sequence }}"
