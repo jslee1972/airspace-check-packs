@@ -42,6 +42,9 @@ def export_zones_to_geojson_seq(zones: List[Dict[str, Any]], out_geojsonl: Path)
                         "geometry_source": z["geometry_source"],
                         "confidence": z["confidence"],
                         "name": z["name_original"],
+                        # The app hides temporary zones outside their period.
+                        **({} if z.get("permanent", 1) else
+                           {k: z[c] for k, c in (("valid_from", "valid_from_utc"), ("valid_to", "valid_to_utc")) if z[c] is not None}),
                     },
                     "geometry": mapping(mp),
                 }

@@ -1,0 +1,93 @@
+name: Trial run of the airspace packs (never publishes)
+
+# Runs for pushes to this branch only. It can read the repository but not write to it, and it uses no secrets: the
+# packs are signed with the development key, which the app does not trust.
+on:
+  push:
+    branches: [tw-announcements-trial]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: airspace-packs-trial
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Fetch the published release (baseline for every country and the state of the Taiwanese tables)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/published dist/release_packs data/tw
+          gh release download latest -D dist/published --clobber
+          for f in manifest.json manifest.json.sig timestamp.json; do test -s "dist/published/$f"; done
+          for f in standing announcements; do
+            if [ -s "dist/published/tw_$f.json" ]; then cp "dist/published/tw_$f.json" "data/tw/$f.json"; fi
+          done
+
+      - name: Restore downloaded Taiwanese attachments
+        uses: actions/cache@v4
+        with:
+          path: data/raw/tw-ann
+          key: tw-ann-${{ github.run_id }}
+          restore-keys: tw-ann-
+
+      - name: Check Taiwanese announcements
+        id: tw
+        working-directory: pipeline
+        run: |
+          uv run python -m airspace_etl.tw_ann_build --fetch
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run the pipeline tests (nothing is built or published if one fails)
+        if: steps.tw.outputs.build == 'true'
+        working-directory: pipeline
+        run: uv run python -m pytest -q tests
+
+      - name: Install tippecanoe and pmtiles
+        if: steps.tw.outputs.build == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsqlite3-dev zlib1g-dev git curl
+          git clone --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          make -C /tmp/tippecanoe -j$(nproc)
+          sudo make -C /tmp/tippecanoe install
+          curl -fsSL https://github.com/protomaps/go-pmtiles/releases/download/v1.22.2/go-pmtiles_1.22.2_Linux_x86_64.tar.gz \
+            | tar -xz -C /usr/local/bin pmtiles
+
+      - name: Sync & monitor upstream GitHub airspace repos
+        if: steps.tw.outputs.build == 'true'
+        working-directory: pipeline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uv run python -m airspace_etl.github_upstream_sync --out dist/release_packs/upstream_sync_report.json
+
+      - name: Run automated multi-country ETL (official feeds first, SkyCheck fallback) & sign packs
+        if: steps.tw.outputs.build == 'true'
+        working-directory: pipeline
+        run: |
+          uv run python -m airspace_etl.auto_update --out dist/release_packs --baseline ../dist/published --tw-collected
+          for f in standing.json announcements.json review.json fingerprint.txt; do
+            cp "../data/tw/$f" "../dist/release_packs/tw_$f"
+          done
+
+      - name: Keep the result of a trial run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-packs
+          path: |
+            dist/release_packs
+            data/tw
+          retention-days: 3

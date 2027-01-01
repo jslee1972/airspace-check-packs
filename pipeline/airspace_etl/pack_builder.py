@@ -8,7 +8,7 @@ import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from nacl.signing import SigningKey
 
@@ -115,12 +115,12 @@ CREATE TABLE i18n_text (
 """
 
 
-def _compute_coverage_bboxes(all_bounds: List[tuple], margin_deg: float = 0.05) -> List[List[float]]:
-    """Cluster volume bboxes by 10-deg grid connected components so antimeridian/overseas territories
+def _compute_coverage_bboxes(all_bounds: List[tuple], margin_deg: float = 0.05,
+                             cell_size: float = 10.0) -> List[List[float]]:
+    """Cluster volume bboxes by `cell_size`-deg grid connected components so antimeridian/overseas territories
     never create a single [-180..180] bbox that falsely claims coverage over unrelated countries."""
     if not all_bounds:
         return []
-    cell_size = 10.0
     cells: Dict[tuple, List[tuple]] = {}
     for b in all_bounds:
         cx = int((b[0] + b[2]) * 0.5 // cell_size)
@@ -154,6 +154,12 @@ def _compute_coverage_bboxes(all_bounds: List[tuple], margin_deg: float = 0.05) 
     return bboxes
 
 
+def _checked_date(completeness_rows: List[tuple]) -> Optional[str]:
+    """Day (UTC) of the oldest check behind the pack's data; rows without data do not count."""
+    checked = [r[7] for r in completeness_rows if r[3] in ("present", "partial", "stale") and r[7]]
+    return datetime.fromtimestamp(min(checked), timezone.utc).date().isoformat() if checked else None
+
+
 def write_sqlite_pack(
     out_path: Path,
     pack_id: str,
@@ -172,7 +178,8 @@ def write_sqlite_pack(
         conn.executescript(DDL_SQL)
         now_iso = datetime.now(timezone.utc).isoformat()
         all_bounds = [v["multipolygon"].bounds for z in zones for v in z["volumes"]]
-        coverage_bboxes = _compute_coverage_bboxes(all_bounds, margin_deg=0.05)
+        # Smaller cells keep Taiping Island (10 N) from stretching Taiwan's box over Luzon.
+        coverage_bboxes = _compute_coverage_bboxes(all_bounds, cell_size=5.0 if jurisdiction == "TW" else 10.0)
         coverage_bboxes_json = json.dumps(coverage_bboxes)
         meta_rows = [
             ("schema_version", "1"),
@@ -180,7 +187,7 @@ def write_sqlite_pack(
             ("jurisdiction", jurisdiction),
             ("build_time_utc", now_iso),
             ("mapping_version", mapping_version),
-            ("data_effective_date", "2026-12-29"),
+            ("data_effective_date", _checked_date(completeness_rows) or now_iso[:10]),
             ("coverage_bboxes", coverage_bboxes_json),
         ]
         # Keep single coverage_bbox only when pack fits in 1 contiguous cluster (never emit a -180..180 bbox)

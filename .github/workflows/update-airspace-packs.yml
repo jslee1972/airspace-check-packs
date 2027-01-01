@@ -2,10 +2,16 @@ name: Update Global Airspace Packs
 
 on:
   schedule:
-    # Every Monday at 04:00 UTC
-    - cron: "0 4 * * 1"
+    # Every day at 19:30 UTC (03:30 in Taipei). Taiwanese announcements are checked daily; the packs are only rebuilt
+    # when one of them changed, and in any case on Sundays (UTC) because the signature is valid for 30 days.
+    - cron: "30 19 * * *"
   workflow_dispatch:
     inputs:
+      publish:
+        description: "Publish to the release. Off: trial run, the result is only kept as a workflow artifact"
+        type: boolean
+        required: false
+        default: false
       sequence:
         description: "Optional explicit TUF sequence number (leave empty to auto-increment)"
         required: false
@@ -14,9 +20,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: airspace-packs
+  cancel-in-progress: false
+
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,7 +35,46 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v5
 
+      - name: Fetch the published release (baseline for every country and the state of the Taiwanese tables)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/published dist/release_packs data/tw
+          gh release download latest -D dist/published --clobber
+          for f in manifest.json manifest.json.sig timestamp.json; do test -s "dist/published/$f"; done
+          for f in standing announcements; do
+            if [ -s "dist/published/tw_$f.json" ]; then cp "dist/published/tw_$f.json" "data/tw/$f.json"; fi
+          done
+
+      - name: Restore downloaded Taiwanese attachments
+        uses: actions/cache@v4
+        with:
+          path: data/raw/tw-ann
+          key: tw-ann-${{ github.run_id }}
+          restore-keys: tw-ann-
+
+      - name: Check Taiwanese announcements
+        id: tw
+        working-directory: pipeline
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_TO: ${{ secrets.LINE_TO }}
+        run: |
+          uv run python -m airspace_etl.tw_ann_build --fetch
+          NEW=$(cat ../data/tw/fingerprint.txt); OLD=$(cat ../dist/published/tw_fingerprint.txt 2>/dev/null || true)
+          if [ "$NEW" != "$OLD" ] || [ "$(date -u +%u)" = 7 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the pipeline tests (nothing is built or published if one fails)
+        if: steps.tw.outputs.build == 'true'
+        working-directory: pipeline
+        run: uv run python -m pytest -q tests
+
       - name: Install tippecanoe and pmtiles
+        if: steps.tw.outputs.build == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libsqlite3-dev zlib1g-dev git curl
@@ -34,14 +84,8 @@ jobs:
           curl -fsSL https://github.com/protomaps/go-pmtiles/releases/download/v1.22.2/go-pmtiles_1.22.2_Linux_x86_64.tar.gz \
             | tar -xz -C /usr/local/bin pmtiles
 
-      - name: Fetch previous timestamp.json for monotonic sequence
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p dist/release_packs
-          gh release download latest -p "timestamp.json" -D dist/release_packs --clobber || true
-
       - name: Sync & monitor upstream GitHub airspace repos
+        if: steps.tw.outputs.build == 'true'
         working-directory: pipeline
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,6 +93,7 @@ jobs:
           uv run python -m airspace_etl.github_upstream_sync --out dist/release_packs/upstream_sync_report.json
 
       - name: Run automated multi-country ETL (official feeds first, SkyCheck fallback) & sign packs
+        if: steps.tw.outputs.build == 'true'
         working-directory: pipeline
         env:
           AIRSPACE_SIGNING_KEY_ID: ${{ secrets.AIRSPACE_SIGNING_KEY_ID || 'prod-2026a' }}
@@ -59,15 +104,28 @@ jobs:
           if [ -n "${{ github.event.inputs.sequence }}" ]; then
             SEQ_ARG="--sequence ${{ github.event.inputs.sequence }}"
           fi
-          uv run python -m airspace_etl.auto_update --out dist/release_packs $SEQ_ARG
+          uv run python -m airspace_etl.auto_update --out dist/release_packs --baseline ../dist/published --tw-collected $SEQ_ARG
+          for f in standing.json announcements.json review.json fingerprint.txt; do
+            cp "../data/tw/$f" "../dist/release_packs/tw_$f"
+          done
 
-      - name: Publish signed packs to GitHub Release (latest)
+      - name: Keep the result of a trial run
+        if: steps.tw.outputs.build == 'true' && github.event_name == 'workflow_dispatch' && !inputs.publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-packs
+          path: dist/release_packs
+          retention-days: 7
+
+      - name: Publish signed packs to GitHub Release (latest) and archive them for a rollback
+        if: steps.tw.outputs.build == 'true' && (github.event_name == 'schedule' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view latest >/dev/null 2>&1; then
-            gh release create latest \
-              --title "Latest Signed Airspace Packs" \
-              --notes "Automated weekly build of Ed25519-signed offline airspace packs and PMTiles (direct official feeds first; SkyCheck mirror fallback for AT, BE, BG, FR, IS, LU, RO, SI, SK and for unavailable official EU feeds)."
-          fi
-          gh release upload latest dist/release_packs/* --clobber
+          SEQ=$(python3 -c "import json; print(json.load(open('dist/release_packs/timestamp.json'))['sequence'])")
+          gh release create "seq-$SEQ" dist/release_packs/* --latest=false --title "Archive: sequence $SEQ" \
+            --notes "Copy for a rollback. Apps read the release named latest."
+          # The signed index goes last, so that it never names a pack that is not there yet.
+          find dist/release_packs -type f ! -name 'manifest.json*' ! -name 'timestamp.json*' -exec gh release upload latest --clobber {} +
+          gh release upload latest --clobber dist/release_packs/manifest.json dist/release_packs/manifest.json.sig
+          gh release upload latest --clobber dist/release_packs/timestamp.json dist/release_packs/timestamp.json.sig

@@ -17,7 +17,9 @@ import re
 import sqlite3
 import subprocess
 import tempfile
+import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin, urlparse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -25,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from nacl.signing import SigningKey
 
+from .carry_over import carry_over, load_published
 from .ed269_adapter import load_yaml, parse_ed269_source
 from .ed318_adapter import parse_ed318_source
 from .extra_adapters import (
@@ -47,14 +50,27 @@ from .skycheck_fallback import (
     skycheck_completeness_rows,
 )
 from .tile_builder import export_zones_to_geojson_seq
+from .tw_airport_adapter import (
+    AIRPORTS as TW_AIRPORTS,
+    INDEX_URL as TW_AIRPORT_INDEX,
+    RAW_DIR as TW_AIRPORT_DIR,
+    assemble_areas,
+    parse_taiwan_airports,
+    read_index,
+)
 from .tw_fortress_ref import build_tw_fortress_reference_zones
+from .tw_ann_build import build as build_tw_announcements
+from .tw_ann_collect import collect as collect_tw_announcements
 from .tw_national_parks_adapter import parse_taiwan_national_parks
+from .tw_restricted_adapter import RAW_PATH as TW_RESTRICTED_KML, URL as TW_RESTRICTED_URL, parse_taiwan_restricted
 
 UA = "AirspaceCheckETL/1.0 (+com.jsleex95.drone)"
 DEFAULT_DEV_SEED = hashlib.sha256(b"airspace-dev-signing-key-v1").digest()
 
 
-def _download_file(url: str, dest: Path, timeout: int = 45) -> bool:
+def _download_file(url: str, dest: Path, timeout: int = 45, total: int = 240) -> bool:
+    """`timeout` limits each wait, `total` the whole transfer: a server that trickles must not hold up the update."""
+    deadline = time.monotonic() + total
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".tmp")
     try:
@@ -63,7 +79,14 @@ def _download_file(url: str, dest: Path, timeout: int = 45) -> bool:
             if resp.status != 200:
                 print(f"[WARN] {url} -> HTTP {resp.status}")
                 return False
-            data = resp.read()
+            parts = []
+            while part := resp.read1(1 << 20):
+                parts.append(part)
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"still incomplete after {total} s")
+            data = b"".join(parts)
+            if resp.length:
+                raise ValueError(f"connection closed {resp.length} bytes early")
         if len(data) < 64:
             print(f"[WARN] {url} -> suspiciously small payload ({len(data)} bytes)")
             return False
@@ -109,6 +132,34 @@ def _is_geojson_with_features_or_list(path: Path) -> bool:
 def _is_airports_csv(path: Path) -> bool:
     head = path.read_text(encoding="utf-8-sig")[:400]
     return head.startswith('"id","ident","type"') and "latitude_deg" in head
+
+
+def _fetch_tw_airports(repo_root: Path) -> None:
+    """CAA airport areas (data.gov.tw 45701). Only files that are missing or whose index row changed are fetched
+    (the server is slow), and a file that does not assemble never replaces the cached one."""
+    raw = repo_root / TW_AIRPORT_DIR
+    index = raw / "index.csv"
+    before = {r["id"]: r for r in read_index(index)} if index.exists() else {}
+    fresh = raw / "index.latest.csv"
+    if not _download_validated(TW_AIRPORT_INDEX, fresh,
+                               lambda p: set(TW_AIRPORTS) <= {r["id"] for r in read_index(p)}):
+        return
+
+    def fetch(row: Dict[str, str]) -> bool:
+        kml = raw / f"tw_{row['id']}.kml"
+        if kml.exists() and before.get(row["id"]) == row:
+            return True
+        return urlparse(row["路徑"]).hostname == "www.caa.gov.tw" and _download_validated(
+            row["路徑"], kml, lambda p: bool(assemble_areas(p, TW_AIRPORTS[row["id"]][2])))
+
+    rows = [r for r in read_index(fresh) if r["id"] in TW_AIRPORTS]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        ok = all(list(pool.map(fetch, rows)))
+    # Keep the old index until every file matches it, so its edition dates stay true and the rest is retried.
+    if ok:
+        fresh.replace(index)
+    else:
+        fresh.unlink(missing_ok=True)
 
 
 def _discover_ireland_url() -> Optional[str]:
@@ -176,12 +227,76 @@ def _next_sequence(out_dir: Path, explicit: Optional[int]) -> int:
     return 4
 
 
+def _fetch_tw_announcements(repo_root: Path, now_utc: int, skip_collect: bool = False) -> None:
+    """Failing sources keep what was collected before; nothing here may stop the other countries."""
+    try:
+        if not skip_collect:
+            collect_tw_announcements(repo_root, load_yaml(repo_root / "config/tw_sources.yaml"), now_utc)
+    except Exception as exc:
+        print(f"[WARN] TW announcements not refreshed: {type(exc).__name__}: {exc}")
+    _download_validated(TW_RESTRICTED_URL, repo_root / TW_RESTRICTED_KML, _is_kml)
+
+
+def _is_kml(path: Path) -> bool:
+    body = path.read_bytes()
+    return b"<kml" in body[:4000] and b"</kml>" in body[-200:]
+
+
+def taiwan_pack(repo_root: Path, now_utc: int) -> tuple[List[Dict[str, Any]], List[tuple], List[tuple]]:
+    """(zones, completeness rows, waiver rows): 10 national parks, 17 CAA airports, 22 fortress circles (INV-4 locked)."""
+    zones: List[Dict[str, Any]] = []
+    try:
+        zones.extend(parse_taiwan_national_parks(repo_root))
+    except Exception as exc:
+        print(f"[WARN] TW national parks skipped: {exc}")
+    # 2018 edition and civil airports only, so airport_vicinity never counts as complete.
+    airport_row = ("TW", "airport_vicinity", 1, "missing", "none", 0, None, now_utc, 7 * 86400)
+    try:
+        zones.extend(parse_taiwan_airports(repo_root))
+        airport_row = ("TW", "airport_vicinity", 1, "partial", "incomplete", 0, "tw_caa_45701", now_utc, 30 * 86400)
+    except Exception as exc:
+        print(f"[WARN] TW airports skipped: {exc}")
+    # County announcements (standing tables and event bans) and the restricted areas R-xx. Cut-off or unreadable
+    # entries stay out of the map (data/tw/review.json) and NOTAMs are not collected, so never "complete".
+    gov_row = ("TW", "prohibited_airspace", 1, "missing", "none", 0, None, now_utc, 7 * 86400)
+    try:
+        restricted = parse_taiwan_restricted(repo_root)
+    except Exception as exc:
+        print(f"[WARN] TW restricted areas skipped: {exc}")
+        restricted = []
+    try:
+        announced, summary = build_tw_announcements(repo_root, now_utc)
+        print(f"[TW-ANN] {summary['standing_zones']} standing, {summary['event_zones']} temporary zones, "
+              f"{summary['counties']} counties, {summary['review']} items to review")
+    except Exception as exc:
+        print(f"[WARN] TW announcements skipped: {type(exc).__name__}: {exc}")
+        announced = []
+    if announced or restricted:
+        zones.extend(restricted)
+        zones.extend(announced)
+        gov_row = ("TW", "prohibited_airspace", 1, "partial", "incomplete", 0,
+                   "tw_gov_announcements" if announced else "tw_caa_restricted",
+                   summary["checked_utc"] if announced else now_utc, 7 * 86400)
+    zones.extend(build_tw_fortress_reference_zones())
+    completeness = [
+        ("TW", "national_park", 1, "present", "complete", 0, "tw_nps_official", now_utc, 30 * 86400),
+        gov_row,
+        airport_row,
+        ("TW", "military_fortress", 1, "missing", "none", 1, None, now_utc, 30 * 86400),
+    ]
+    waivers = [("tw_fortress_waiver", "TW", "military_fortress", 1, "warn.tw_fortress", 0,
+                "categories.military_fortress.completeness=='complete'")]
+    return zones, completeness, waivers
+
+
 def run_update(
     repo_root: Path,
     out_dir: Path,
     fetch_live: bool = True,
     sequence: Optional[int] = None,
     build_tiles: bool = True,
+    baseline: Optional[Path] = None,
+    tw_collected: bool = False,
 ) -> Dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     sources_cfg = load_yaml(repo_root / "config/sources.yaml")
@@ -192,10 +307,10 @@ def run_update(
 
     # 1. Fetch fresh live feeds (best-effort per country; fallback to cached raw file if present)
     if fetch_live:
-        for sid in ("se_lfv_ed318", "ee_eans_geojson", "ch_foca_ed269", "fi_traficom_ed269", "us_nps_parks"):
-            cfg = by_id.get(sid)
-            if cfg and cfg.get("url"):
-                _download_file(cfg["url"], repo_root / cfg["raw_path"])
+        direct = [by_id[sid] for sid in ("se_lfv_ed318", "ee_eans_geojson", "ch_foca_ed269", "fi_traficom_ed269", "us_nps_parks")
+                  if by_id.get(sid, {}).get("url")]
+        with ThreadPoolExecutor(5) as ex:
+            list(ex.map(lambda cfg: _download_file(cfg["url"], repo_root / cfg["raw_path"]), direct))
         no_url = _discover_norway_url()
         if no_url and "no_caa_ed269" in by_id:
             _download_file(no_url, repo_root / by_id["no_caa_ed269"]["raw_path"])
@@ -205,6 +320,8 @@ def run_update(
                             _is_airports_csv)
         for key in DK_LAYERS:
             _download_validated(dk_layer_query_url(key), dk_layer_path(repo_root, key), _is_geojson_with_features)
+        _fetch_tw_airports(repo_root)
+        _fetch_tw_announcements(repo_root, now_utc, skip_collect=tw_collected)
         lv = by_id["lv_lgs_ed269"]
         _download_validated(lv["url"], repo_root / lv["raw_path"], _is_geojson_with_features_or_list)
         ie_url = _discover_ireland_url()
@@ -212,7 +329,7 @@ def run_update(
             _download_validated(ie_url, repo_root / by_id["ie_iaa_geojson"]["raw_path"], _is_geojson_with_features)
 
     built_packs: List[Dict[str, Any]] = []
-    all_zones: List[Dict[str, Any]] = []
+    zones_by_pack: Dict[str, List[Dict[str, Any]]] = {}
 
     def emit_pack(
         pack_id: str,
@@ -245,39 +362,11 @@ def run_update(
             "sha256": sha,
             "zones": cnt,
         })
-        all_zones.extend(zones)
+        zones_by_pack[pack_id] = zones
 
     # 2. Build packs per jurisdiction
-    # Taiwan: official 10 National Parks + 22 Fortress reference circles (INV-4 locked)
-    tw_zones: List[Dict[str, Any]] = []
-    try:
-        tw_zones.extend(parse_taiwan_national_parks(repo_root))
-    except Exception as exc:
-        print(f"[WARN] TW national parks skipped: {exc}")
-    tw_zones.extend(build_tw_fortress_reference_zones())
-    emit_pack(
-        "tw_np_v1",
-        "tw_np_v1.sqlite",
-        "TW",
-        tw_zones,
-        completeness_rows=[
-            ("TW", "national_park", 1, "present", "complete", 0, "tw_nps_official", now_utc, 30 * 86400),
-            ("TW", "prohibited_airspace", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
-            ("TW", "airport_vicinity", 1, "missing", "none", 0, None, now_utc, 7 * 86400),
-            ("TW", "military_fortress", 1, "missing", "none", 1, None, now_utc, 30 * 86400),
-        ],
-        waiver_rows=[
-            (
-                "tw_fortress_waiver",
-                "TW",
-                "military_fortress",
-                1,
-                "warn.tw_fortress",
-                0,
-                "categories.military_fortress.completeness=='complete'",
-            ),
-        ],
-    )
+    tw_zones, tw_completeness, tw_waivers = taiwan_pack(repo_root, now_utc)
+    emit_pack("tw_np_v1", "tw_np_v1.sqlite", "TW", tw_zones, tw_completeness, tw_waivers)
 
     # Switzerland (FOCA ED-269)
     if (repo_root / by_id["ch_foca_ed269"]["raw_path"]).exists():
@@ -538,7 +627,17 @@ def run_update(
             skycheck_completeness_rows(cc, now_utc),
         )
 
-    # 3. Build PMTiles if requested
+    # 3a. Countries whose sources did not answer keep their published pack
+    key_id, sk = _load_signing_key()
+    published: Optional[Dict[str, Any]] = None
+    if baseline is not None:
+        published = load_published(baseline, sk.verify_key if key_id != "dev-key-1" else None)
+        for note in carry_over(baseline, published, out_dir, built_packs, zones_by_pack):
+            print(f"[KEPT] published pack stays: {note}")
+        sequence = sequence if sequence is not None else json.loads((baseline / "timestamp.json").read_text())["sequence"] + 1
+    all_zones = [z for zs in zones_by_pack.values() for z in zs]
+
+    # 3b. Build PMTiles if requested
     pmtiles_meta = None
     if build_tiles and all_zones:
         pmtiles_path = out_dir / "airspace_seed_v1.pmtiles"
@@ -566,8 +665,10 @@ def run_update(
         except Exception as exc:
             print(f"[WARN] PMTiles build skipped: {exc}")
 
+    if published and published.get("pmtiles") and pmtiles_meta is None:
+        raise SystemExit("[GUARD] map tiles were not built; nothing signed, the published packs stay as they are")
+
     # 4. Sign manifest.json + timestamp.json
-    key_id, sk = _load_signing_key()
     seq = _next_sequence(out_dir, sequence)
     manifest: Dict[str, Any] = {
         "schema_version": 1,
@@ -605,6 +706,9 @@ def main() -> None:
     parser.add_argument("--no-fetch", action="store_true", help="Skip live HTTP fetches")
     parser.add_argument("--no-tiles", action="store_true", help="Skip PMTiles generation")
     parser.add_argument("--sequence", type=int, default=None, help="Explicit TUF sequence number")
+    parser.add_argument("--baseline", type=Path, default=None,
+                        help="Folder with the published release; lost or shrunken packs are taken from it")
+    parser.add_argument("--tw-collected", action="store_true", help="tw_ann_build --fetch already ran")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -614,6 +718,8 @@ def main() -> None:
         fetch_live=not args.no_fetch,
         sequence=args.sequence,
         build_tiles=not args.no_tiles,
+        baseline=args.baseline.resolve() if args.baseline else None,
+        tw_collected=args.tw_collected,
     )
 
 

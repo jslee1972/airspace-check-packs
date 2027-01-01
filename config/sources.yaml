@@ -198,6 +198,54 @@ sources:
     status: candidate
     notes: "Test fixture for INV-2 and INV-4 guardrails. Taiwan military completeness remains locked=true."
 
+  - id: tw_caa_45701
+    jurisdiction: TW
+    categories: [airport_vicinity]
+    publisher: "交通部民用航空局 (Taiwan CAA)"
+    raw_path: "data/raw/tw-airport/index.csv"
+    url: "https://www.caa.gov.tw/FileAtt.ashx?lang=1&id=25061"
+    format: kml_lines
+    geometry_source: official
+    tz: "Asia/Taipei"
+    license: "政府資料開放授權條款第1版 (OGDL v1)"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "交通部民用航空局 (data.gov.tw/dataset/45701，107年8月版)"
+    status: candidate
+    notes: "17 civil airports, 2018-08 edition (Civil Aviation Act art. 34). Line-only KML assembled into inner (ground up) and outer (aerodrome elevation + 60 m) areas; not complete for airport_vicinity."
+
+  - id: tw_gov_announcements
+    jurisdiction: TW
+    categories: [prohibited_airspace, restricted_airspace, temporary_restriction]
+    publisher: "22 county and city governments, collected through CAA drone news and Miaoli County's forwarding page"
+    raw_path: "data/raw/tw-ann/index.json"
+    url: "https://www.miaoli.gov.tw/News.aspx?n=7411&sms=13718"
+    format: announcement_tables
+    geometry_source: official
+    tz: "Asia/Taipei"
+    license: "政府公文（著作權法第9條）"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "各縣市政府公告，以主管機關最新公告為準"
+    status: candidate
+    notes: "Civil Aviation Act art. 99-13. Feeds are listed in config/tw_sources.yaml. Outlines that are cut off, scanned or contradictory are never drawn (data/tw/review.json); NOTAMs are not collected. Never complete."
+
+  - id: tw_caa_49021
+    jurisdiction: TW
+    categories: [restricted_airspace, prohibited_airspace]
+    publisher: "交通部民用航空局 (Taiwan CAA)"
+    raw_path: "data/raw/tw-restricted/rcr_all.kml"
+    url: "https://www.caa.gov.tw/FileAtt.ashx?lang=1&id=5617"
+    format: kml_lines
+    geometry_source: official
+    tz: "Asia/Taipei"
+    license: "政府資料開放授權條款第1版 (OGDL v1)"
+    commercial_allowed: true
+    derivatives_allowed: true
+    attribution: "交通部民用航空局 (data.gov.tw/dataset/49021，107年8月版)"
+    status: candidate
+    notes: "29 restricted areas RCR, 2018-08 edition."
+
   # ---- SkyCheck sources (mradeck/skycheck-project): used ONLY for countries without a
   # direct official API wired up above. Mirror of national ED-269 feeds; the mirror repo
   # carries no licence, so the licence here is that of the original publisher (see LICENSES.md).
