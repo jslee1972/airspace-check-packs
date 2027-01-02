@@ -31,22 +31,16 @@ jobs:
           mkdir -p dist/published dist/release_packs data/tw
           gh release download latest -D dist/published --clobber
           for f in manifest.json manifest.json.sig timestamp.json; do test -s "dist/published/$f"; done
-          for f in standing announcements; do
-            if [ -s "dist/published/tw_$f.json" ]; then cp "dist/published/tw_$f.json" "data/tw/$f.json"; fi
+          for f in standing.json announcements.json review.json fingerprint.txt; do
+            if [ -s "dist/published/tw_$f" ]; then cp "dist/published/tw_$f" "data/tw/$f"; fi
           done
 
-      - name: Restore downloaded Taiwanese attachments
-        uses: actions/cache@v4
-        with:
-          path: data/raw/tw-ann
-          key: tw-ann-${{ github.run_id }}
-          restore-keys: tw-ann-
-
-      - name: Check Taiwanese announcements
+      - name: Get the Taiwanese zones built on the host in Taiwan
         id: tw
         working-directory: pipeline
         run: |
-          uv run python -m airspace_etl.tw_ann_build --fetch
+          curl -fsS --retry 3 --max-time 300 --max-filesize 50000000 -o ../dist/tw-handoff.json.gz https://drone.jjxyz.cc/tw-handoff/tw.json.gz \
+            || echo "::warning::Taiwanese handoff not downloaded; the published Taiwan pack is kept"
           echo "build=true" >> "$GITHUB_OUTPUT"
 
       - name: Run the pipeline tests (nothing is built or published if one fails)
@@ -77,7 +71,7 @@ jobs:
         if: steps.tw.outputs.build == 'true'
         working-directory: pipeline
         run: |
-          uv run python -m airspace_etl.auto_update --out dist/release_packs --baseline ../dist/published --tw-collected
+          uv run python -m airspace_etl.auto_update --out dist/release_packs --baseline ../dist/published --tw-handoff ../dist/tw-handoff.json.gz
           for f in standing.json announcements.json review.json fingerprint.txt; do
             cp "../data/tw/$f" "../dist/release_packs/tw_$f"
           done

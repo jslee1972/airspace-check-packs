@@ -58,6 +58,7 @@ from .tw_airport_adapter import (
     parse_taiwan_airports,
     read_index,
 )
+from . import tw_handoff
 from .tw_fortress_ref import build_tw_fortress_reference_zones
 from .tw_ann_build import build as build_tw_announcements
 from .tw_ann_collect import collect as collect_tw_announcements
@@ -297,7 +298,10 @@ def run_update(
     build_tiles: bool = True,
     baseline: Optional[Path] = None,
     tw_collected: bool = False,
+    tw_handoff_file: Optional[Path] = None,
 ) -> Dict[str, Any]:
+    if tw_handoff_file is not None and baseline is None:
+        raise SystemExit("[GUARD] --tw-handoff needs --baseline, or a bad file would drop Taiwan")
     out_dir.mkdir(parents=True, exist_ok=True)
     sources_cfg = load_yaml(repo_root / "config/sources.yaml")
     mapping_cfg = load_yaml(repo_root / "config/effect_mapping.yaml")
@@ -320,8 +324,9 @@ def run_update(
                             _is_airports_csv)
         for key in DK_LAYERS:
             _download_validated(dk_layer_query_url(key), dk_layer_path(repo_root, key), _is_geojson_with_features)
-        _fetch_tw_airports(repo_root)
-        _fetch_tw_announcements(repo_root, now_utc, skip_collect=tw_collected)
+        if tw_handoff_file is None:
+            _fetch_tw_airports(repo_root)
+            _fetch_tw_announcements(repo_root, now_utc, skip_collect=tw_collected)
         lv = by_id["lv_lgs_ed269"]
         _download_validated(lv["url"], repo_root / lv["raw_path"], _is_geojson_with_features_or_list)
         ie_url = _discover_ireland_url()
@@ -365,7 +370,20 @@ def run_update(
         zones_by_pack[pack_id] = zones
 
     # 2. Build packs per jurisdiction
-    tw_zones, tw_completeness, tw_waivers = taiwan_pack(repo_root, now_utc)
+    if tw_handoff_file is None:
+        tw_zones, tw_completeness, tw_waivers = taiwan_pack(repo_root, now_utc)
+    else:
+        try:
+            handed = tw_handoff.load(tw_handoff_file, now_utc)
+            tw_zones, tw_completeness, tw_waivers = handed["zones"], handed["completeness"], handed["waivers"]
+            (repo_root / "data/tw").mkdir(parents=True, exist_ok=True)
+            for name, text in handed["files"].items():
+                if name in tw_handoff.FILES:
+                    (repo_root / "data/tw" / name).write_text(text, "utf-8")
+        except Exception as exc:
+            # Nothing is emitted, so the guard below keeps the published Taiwan pack.
+            print(f"[WARN] TW handoff not used: {type(exc).__name__}: {exc}")
+            tw_zones, tw_completeness, tw_waivers = [], [], []
     emit_pack("tw_np_v1", "tw_np_v1.sqlite", "TW", tw_zones, tw_completeness, tw_waivers)
 
     # Switzerland (FOCA ED-269)
@@ -709,6 +727,7 @@ def main() -> None:
     parser.add_argument("--baseline", type=Path, default=None,
                         help="Folder with the published release; lost or shrunken packs are taken from it")
     parser.add_argument("--tw-collected", action="store_true", help="tw_ann_build --fetch already ran")
+    parser.add_argument("--tw-handoff", type=Path, default=None, help="Taiwan zones built by tw_handoff on another host")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -720,6 +739,7 @@ def main() -> None:
         build_tiles=not args.no_tiles,
         baseline=args.baseline.resolve() if args.baseline else None,
         tw_collected=args.tw_collected,
+        tw_handoff_file=args.tw_handoff.resolve() if args.tw_handoff else None,
     )
 
 
